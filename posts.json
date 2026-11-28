@@ -4,43 +4,58 @@
       "slug": "contact-me-form",
       "title": "Contact Me Form",
       "date": "2026-01-12T03:35:48Z",
-      "categories": ["Uncategorized"],
+      "categories": [
+        "Uncategorized"
+      ],
       "body": "[contact-form]"
     },
     {
       "slug": "my-favourite-project",
       "title": "My favourite project 🎖🌟⭐️",
       "date": "2023-01-24T01:53:53Z",
-      "categories": ["Programs"],
+      "categories": [
+        "Programs"
+      ],
       "body": "<p><a href=\"https://replit.com/@Eddie13S/OTP-SECRET-MESSAGES\" target=\"_blank\" rel=\"noopener\">OTP SECRET MESSAGES</a></p>"
     },
     {
       "slug": "scratch-profile",
       "title": "Scratch profile",
       "date": "2023-01-14T04:50:51Z",
-      "categories": ["Information", "Profiles"],
+      "categories": [
+        "Information",
+        "Profiles"
+      ],
       "body": "<p><a href=\"https://scratch.mit.edu/users/ED13SED13s/\" target=\"_blank\" rel=\"noopener\">Scratch profile</a></p>"
     },
     {
       "slug": "satisfaction-survey",
       "title": "Feedback form",
       "date": "2023-01-11T04:46:00Z",
-      "categories": ["Uncategorized"],
+      "categories": [
+        "Uncategorized"
+      ],
       "body": "[feedback-form]"
     },
     {
       "slug": "replit-profile",
       "title": "Replit profile",
       "date": "2023-01-11T03:07:56Z",
-      "categories": ["Information", "Profiles"],
+      "categories": [
+        "Information",
+        "Profiles"
+      ],
       "body": "<p><a href=\"https://replit.com/@Eddie13S\" target=\"_blank\" rel=\"noopener\">@Eddie13S</a></p>"
     },
     {
       "slug": "check-out-my-profile-at-github-ed13s",
       "title": "Check out my profile at GitHub @Ed13S",
       "date": "2023-01-11T03:06:03Z",
-      "categories": ["Information", "Profiles"],
-      "body": "<p><a href=\"https://github.com/Ed13S\" target=\"_blank\" rel=\"noopener\">@Ed13S</a></p>"
+      "categories": [
+        "Information",
+        "Profiles"
+      ],
+      "body": "<p>Loads of new projects have been released since my last post. This includes:</p><ul><li><a href=\"https://ed13s.github.io/MakeSpec/\" target=\"_blank\" rel=\"noopener noreferrer\">MakeSpec</a>, a project design tool tha tmakes electromechanical projects more accessible to beginners</li>\n<li><a href=\"https://ed13s.github.io/WireFrame/\" target=\"_blank\" rel=\"noopener noreferrer\">WireFrame</a>, an EDA tool that solves many of my personal KiCad's quirks along with new AI features&nbsp;</li>\n<li><a href=\"https://ed13s.github.io/cas-os/\" target=\"_blank\" rel=\"noopener noreferrer\">CAS-OS</a>, a Ti-𝓃spire CXII inspired calculator and .tns file creator system to avoid paid software</li>\n<li><a href=\"https://ed13s.github.io/Parts-Generator/\" target=\"_blank\" rel=\"noopener noreferrer\">Parts Generator</a>, a Fritzing and KiCad Part Generator</li>\n<li>Enclosure Generator, as the name suggests for AI generating enclosures</li>\n</ul><p>Check out my profile here and hit that follow button:&nbsp;<a href=\"https://github.com/Ed13S\" target=\"_blank\" rel=\"noopener noreferrer\">@Ed13S</a></p>"
     }
   ]
 }
