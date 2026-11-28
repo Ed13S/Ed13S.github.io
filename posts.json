@@ -50,10 +50,12 @@
     {
       "slug": "check-out-my-profile-at-github-ed13s",
       "title": "Check out my profile at GitHub @Ed13S",
-      "date": "2023-01-11T03:06:03Z",
+      "date": "2026-11-28T03:06:03Z",
       "categories": [
         "Information",
-        "Profiles"
+        "Profiles",
+        "Github",
+        "Projects"
       ],
       "body": "<p>Loads of new projects have been released since my last post. This includes:</p><ul><li><a href=\"https://ed13s.github.io/MakeSpec/\" target=\"_blank\" rel=\"noopener noreferrer\">MakeSpec</a>, a project design tool tha tmakes electromechanical projects more accessible to beginners</li>\n<li><a href=\"https://ed13s.github.io/WireFrame/\" target=\"_blank\" rel=\"noopener noreferrer\">WireFrame</a>, an EDA tool that solves many of my personal KiCad's quirks along with new AI features&nbsp;</li>\n<li><a href=\"https://ed13s.github.io/cas-os/\" target=\"_blank\" rel=\"noopener noreferrer\">CAS-OS</a>, a Ti-𝓃spire CXII inspired calculator and .tns file creator system to avoid paid software</li>\n<li><a href=\"https://ed13s.github.io/Parts-Generator/\" target=\"_blank\" rel=\"noopener noreferrer\">Parts Generator</a>, a Fritzing and KiCad Part Generator</li>\n<li>Enclosure Generator, as the name suggests for AI generating enclosures</li>\n</ul><p>Check out my profile here and hit that follow button:&nbsp;<a href=\"https://github.com/Ed13S\" target=\"_blank\" rel=\"noopener noreferrer\">@Ed13S</a></p>"
     }
