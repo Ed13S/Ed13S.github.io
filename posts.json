@@ -58,15 +58,6 @@
         "Projects"
       ],
       "body": "<p>Loads of new projects have been released since my last post. This includes:</p><ul><li><a href=\"https://ed13s.github.io/MakeSpec/\" target=\"_blank\" rel=\"noopener noreferrer\">MakeSpec</a>, a project design tool&nbsp;that makes electromechanical projects more accessible to beginners.&nbsp;MakeSpec has WireFrame integration for circuit design coming soon.</li>\n<li><a href=\"https://ed13s.github.io/WireFrame/\" target=\"_blank\" rel=\"noopener noreferrer\">WireFrame</a>, an EDA tool that solves many of my personal gripes with KiCad, along with new AI features. KiCad imports and exports are available too, although circuit 3D models are mostly functional and still have a few quirks that need fixing. This is my first experiment with custom file extensions(.wire) and mac apps.</li>\n<li><a href=\"https://ed13s.github.io/cas-os/\" target=\"_blank\" rel=\"noopener noreferrer\">CAS-OS</a>, a Ti-𝓃spire CXII inspired calculator and .tns file creator designed to eliminate the need for paid software.</li>\n<li><a href=\"https://ed13s.github.io/Parts-Generator/\" target=\"_blank\" rel=\"noopener noreferrer\">Parts Generator</a>, a Fritzing and KiCad Part Generator.</li>\n<li><a href=\"https://ed13s.github.io/Enclosure-Generator/\" target=\"_blank\" rel=\"noopener noreferrer\">Enclosure Generator</a>,&nbsp;an AI-powered tool for generating enclosures, as the name suggests.&nbsp;It is also integrated with MakeSpec project uploads.</li>\n</ul><p>Check out my profile here and hit that follow button:&nbsp;<a href=\"https://github.com/Ed13S\" target=\"_blank\" rel=\"noopener noreferrer\">@Ed13S</a></p>"
-    },
-    {
-      "slug": "shout-out-to-riana-singh",
-      "title": "SHout out to riana singh",
-      "date": "2026-11-29T02:15:37.876Z",
-      "categories": [
-        "Riana Singh"
-      ],
-      "body": "<p>@Riana SIngh</p>"
     }
   ]
 }
