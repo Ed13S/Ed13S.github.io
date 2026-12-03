@@ -33,9 +33,9 @@
       "title": "Feedback form",
       "date": "2023-01-11T04:46:00Z",
       "categories": [
-        "Uncategorized"
+        "Contact"
       ],
-      "body": "[feedback-form]"
+      "body": "<p>[feedback-form]</p>"
     },
     {
       "slug": "replit-profile",
