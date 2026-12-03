@@ -485,7 +485,7 @@
             sc.setAttribute('theme', document.documentElement.getAttribute('data-theme') === 'light' ? 'github-light' : 'github-dark');
             box.appendChild(sc);
         }
-        enableHighlightLinks(p.slug);
+        if (isAdmin()) enableHighlightLinks(p.slug);   // admin-only tool
     }
     // select text in a post -> "Copy link to highlight" (a link that opens the post with that passage highlighted)
     function enableHighlightLinks(slug) {
