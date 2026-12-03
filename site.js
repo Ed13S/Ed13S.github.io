@@ -30,7 +30,8 @@
         goatcounter: '',        // GoatCounter site code (set from the admin panel: Visitor counting)
         countingSince: '',
         visitsBefore: 0,        // optional number of visits from before counting started
-        showViewsPublic: false
+        showViewsPublic: false,
+        commentsEnabled: false   // comments on posts (utterances, stored as GitHub issues)
     };
 
     const state = { posts: [], updates: [], content: { ...DEFAULT_CONTENT }, loadError: null };
@@ -470,6 +471,50 @@
             $('#del-post').onclick = () => deletePost(p.slug, p.title).then(ok => { if (ok) location.href = 'index.html'; });
         }
         showPostViews(p.slug);
+        if (state.content.commentsEnabled && !p.draft) {
+            const box = document.createElement('section');
+            box.className = 'comments';
+            box.innerHTML = '<h2>Comments</h2>';
+            $('#main article').appendChild(box);
+            const sc = document.createElement('script');
+            sc.src = 'https://utteranc.es/client.js';
+            sc.async = true; sc.crossOrigin = 'anonymous';
+            sc.setAttribute('repo', `${REPO.owner}/${REPO.repo}`);
+            sc.setAttribute('issue-term', 'post: ' + p.slug);
+            sc.setAttribute('label', 'comment');
+            sc.setAttribute('theme', document.documentElement.getAttribute('data-theme') === 'light' ? 'github-light' : 'github-dark');
+            box.appendChild(sc);
+        }
+        enableHighlightLinks(p.slug);
+    }
+    // select text in a post -> "Copy link to highlight" (a link that opens the post with that passage highlighted)
+    function enableHighlightLinks(slug) {
+        let btn = $('#hl-btn');
+        if (!btn) {
+            btn = document.createElement('button');
+            btn.id = 'hl-btn'; btn.type = 'button'; btn.hidden = true; btn.textContent = '🔗 Copy link to highlight';
+            document.body.appendChild(btn);
+        }
+        const body = $('.post-body');
+        const place = () => {
+            const sel = getSelection();
+            if (!sel || sel.isCollapsed || !body || !body.contains(sel.anchorNode) || !String(sel).trim()) { btn.hidden = true; return; }
+            const r = sel.getRangeAt(0).getBoundingClientRect();
+            btn.hidden = false;
+            btn.style.top = (window.scrollY + r.bottom + 8) + 'px';
+            btn.style.left = Math.max(8, Math.min(window.scrollX + r.left, document.documentElement.clientWidth - 220)) + 'px';
+        };
+        document.addEventListener('selectionchange', place);
+        btn.onmousedown = e => e.preventDefault();       // keep the selection while clicking
+        btn.onclick = async () => {
+            const t = String(getSelection()).replace(/\s+/g, ' ').trim();
+            const enc = x => encodeURIComponent(x).replace(/-/g, '%2D');
+            const text = t.length > 100 ? `${enc(t.slice(0, 40).trim())},${enc(t.slice(-40).trim())}` : enc(t);
+            const url = `${location.origin}${location.pathname}?p=${encodeURIComponent(slug)}#:~:text=${text}`;
+            try { await navigator.clipboard.writeText(url); toast('Link copied. Opening it highlights that passage (Chrome, Edge, Safari, Firefox).'); }
+            catch { prompt('Copy this link:', url); }
+            btn.hidden = true;
+        };
     }
 
     const PAGES = {
@@ -489,6 +534,12 @@
             ${isAdmin() ? `<div class="post-actions"><button id="edit-page" type="button">Edit this page's text</button></div>` : ''}
         </section>`;
         if (isAdmin()) $('#edit-page').onclick = () => openSiteEditor(cfg.field);
+        if (PAGE === 'about') {
+            const box = document.createElement('section');
+            box.className = 'c3d-box';
+            $('#main .custom-header').appendChild(box);
+            drawContrib3D(box);
+        }
     }
 
     /* ---------- admin: modal + editors ---------- */
@@ -565,6 +616,7 @@
             </div>
             <p class="hint"><b>About back-dating:</b> a static site keeps no visitor log, so past visits can't be recovered. If you know an older number (e.g. all-time views from your old WordPress stats), type it above and it is added to the total.</p>
             <label class="check"><input type="checkbox" id="vs-public" ${c.showViewsPublic ? 'checked' : ''}> Show view counts to everyone (footer total + views on each post). Off = only you see them.</label>
+            <label class="check"><input type="checkbox" id="vs-comments" ${c.commentsEnabled ? 'checked' : ''}> Allow comments on posts (visitors sign in with GitHub). One-off setup: install the <a href="https://github.com/apps/utterances" target="_blank" rel="noopener noreferrer">utterances app</a> on the ${REPO.repo} repo and make sure Issues are turned on in the repo settings.</label>
             <div class="actions"><button class="primary" id="vs-save" type="button">Save</button><button data-close type="button">Cancel</button></div>
             <p class="form-status" id="vs-status"></p>`);
         $('#vs-save', m.el).onclick = async () => {
@@ -572,7 +624,8 @@
                 goatcounter: $('#vs-code', m.el).value.trim(),
                 countingSince: $('#vs-since', m.el).value,
                 visitsBefore: Math.max(0, parseInt($('#vs-before', m.el).value, 10) || 0),
-                showViewsPublic: $('#vs-public', m.el).checked
+                showViewsPublic: $('#vs-public', m.el).checked,
+                commentsEnabled: $('#vs-comments', m.el).checked
             };
             const st = $('#vs-status', m.el); st.textContent = 'Saving to GitHub…';
             try {
@@ -601,6 +654,73 @@
             const n = await gcCount('/post/' + sp.dataset.views);
             sp.textContent = n === null ? '' : `👁 ${fmtNum(n)}`;
         }
+    }
+
+
+    /* ---------- 3D contribution graph: drag to rotate, sliders for angle ---------- */
+    async function drawContrib3D(box) {
+        box.innerHTML = `<h2>My GitHub activity in 3D</h2>
+            <canvas id="c3d" width="960" height="420" aria-label="3D contribution graph"></canvas>
+            <div class="c3d-ctl"><label>Rotate <input type="range" id="c3-yaw" min="0" max="360" value="30"></label>
+            <label>Tilt <input type="range" id="c3-tilt" min="12" max="85" value="48"></label>
+            <label class="check"><input type="checkbox" id="c3-spin" checked> Auto-spin</label></div>
+            <p class="hint" id="c3-note">Loading…</p>`;
+        let days;
+        try {
+            const r = await fetch(`https://github-contributions-api.jogruber.de/v4/${REPO.owner}?y=last`);
+            if (!r.ok) throw new Error();
+            days = (await r.json()).contributions;
+            if (!Array.isArray(days) || !days.length) throw new Error();
+        } catch { $('#c3-note', box).textContent = "Couldn't load the contribution data right now."; return; }
+        const total = days.reduce((a, d) => a + d.count, 0);
+        $('#c3-note', box).textContent = `${fmtNum(total)} contributions in the last year. Drag the graph to rotate it.`;
+        const start = new Date(days[0].date + 'T00:00:00Z').getUTCDay();
+        const cells = days.map((d, i) => ({ x: Math.floor((i + start) / 7) - 26, y: (i + start) % 7 - 3, h: d.count ? 0.4 + Math.min(d.count, 15) * 0.45 : 0.12, lv: d.level }));
+        const cv = $('#c3d', box), g = cv.getContext('2d');
+        const yawEl = $('#c3-yaw', box), tiltEl = $('#c3-tilt', box), spinEl = $('#c3-spin', box);
+        const light = () => document.documentElement.getAttribute('data-theme') === 'light';
+        const pal = () => light() ? ['#ebedf0', '#9be9a8', '#40c463', '#30a14e', '#216e39'] : ['#2a2f3a', '#0e4429', '#006d32', '#26a641', '#39d353'];
+        const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16); return `rgb(${(n >> 16) * k | 0},${(n >> 8 & 255) * k | 0},${(n & 255) * k | 0})`; };
+        const faces = [[[0, 1, 0], [[0, 1, 0], [1, 1, 0], [1, 1, 1], [0, 1, 1]], .8], [[0, -1, 0], [[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], .8],
+            [[1, 0, 0], [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]], .65], [[-1, 0, 0], [[0, 0, 0], [0, 1, 0], [0, 1, 1], [0, 0, 1]], .65], [[0, 0, 1], [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], 1]];
+        function draw() {
+            const yaw = yawEl.value * Math.PI / 180, th = tiltEl.value * Math.PI / 180;
+            const cy = Math.cos(yaw), sy = Math.sin(yaw), ct = Math.cos(th), st = Math.sin(th);
+            const W = cv.width, H = cv.height, sc = 15;
+            g.clearRect(0, 0, W, H);
+            const rot = (x, y, z) => { const xr = x * cy - y * sy, yr = x * sy + y * cy; return [W / 2 + xr * sc, H * 0.6 + (yr * st - z * ct) * sc, yr]; };
+            const list = cells.map(c => { const m = rot(c.x + .5, c.y + .5, 0); return { c, d: m[2] }; }).sort((a, b) => a.d - b.d);
+            const colors = pal();
+            for (const { c } of list) {
+                const base = colors[c.lv] || colors[0];
+                for (const [n, quad, k] of faces) {
+                    const nx = n[0] * cy - n[1] * sy, ny = n[0] * sy + n[1] * cy;
+                    if (ny * st + n[2] * ct <= 0 && !(n[2] === 1)) continue;   // facing away
+                    g.beginPath();
+                    quad.forEach(([qx, qy, qz], i) => { const p = rot(c.x + qx * .86, c.y + qy * .86, qz * c.h); i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); });
+                    g.closePath(); g.fillStyle = shade(base, k); g.fill();
+                    void nx;
+                }
+            }
+        }
+        let drag = null;
+        cv.style.touchAction = 'pan-y'; cv.style.cursor = 'grab';
+        cv.onpointerdown = e => { drag = { x: e.clientX, y: e.clientY, yaw: +yawEl.value, tilt: +tiltEl.value }; spinEl.checked = false; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing'; };
+        cv.onpointermove = e => {
+            if (!drag) return;
+            yawEl.value = ((drag.yaw - (e.clientX - drag.x) * 0.5) % 360 + 360) % 360;
+            tiltEl.value = Math.max(12, Math.min(85, drag.tilt + (e.clientY - drag.y) * 0.3));
+            draw();
+        };
+        cv.onpointerup = cv.onpointercancel = () => { drag = null; cv.style.cursor = 'grab'; };
+        yawEl.oninput = tiltEl.oninput = draw;
+        draw();
+        const spin = () => {
+            if (!cv.isConnected) return;
+            if (spinEl.checked && !document.hidden) { yawEl.value = (+yawEl.value + 0.25) % 360; draw(); }
+            requestAnimationFrame(spin);
+        };
+        requestAnimationFrame(spin);
     }
 
     /* ---------- updates page: several timed events with live countdowns ---------- */

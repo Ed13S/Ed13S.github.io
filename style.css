@@ -239,3 +239,10 @@ button.chip { font: inherit; font-size: 0.72rem; cursor: pointer; box-shadow: no
 .dash-scan { color: #f1c40f; }
 :root[data-theme="light"] .dash-ok, body.light .dash-ok { color: #1b7f44; }
 :root[data-theme="light"] .dash-scan, body.light .dash-scan { color: #8a6500; }
+
+/* ---- 3D graph, highlight link button, comments ---- */
+.c3d-box canvas { width: 100%; max-width: 960px; height: auto; border: 1px solid var(--border-color); border-radius: 8px; }
+.c3d-ctl { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; margin: 8px 0; }
+.c3d-ctl input[type=range] { width: 160px; padding: 0; }
+#hl-btn { position: absolute; z-index: 50; }
+.comments { margin-top: 28px; }
