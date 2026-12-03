@@ -204,3 +204,38 @@ label.check input { width: auto; margin: 0; }
 .ai-result { max-height: 240px; overflow: auto; padding: 8px; margin: 6px 0; border: 1px dashed var(--border-color); border-radius: 6px; }
 .rte-panel label[hidden] { display: none; }
 .rte-panel textarea { margin: 4px 0 8px; }
+
+/* ---- tags, drafts, views, updates ---- */
+a.chip { text-decoration: none; color: inherit; }
+a.chip:hover, button.chip:hover { background: var(--text-color); color: var(--bg-color); }
+.chip.active { background: var(--text-color); color: var(--bg-color); }
+button.chip { font: inherit; font-size: 0.72rem; cursor: pointer; box-shadow: none; }
+.chip small { opacity: .7; }
+.tag-bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 10px 0; }
+.tag-bar-label { font-size: .75rem; opacity: .8; }
+.tag-filter { margin: 8px 0 0; font-size: .85rem; }
+.tag-warn { color: #b26a00; min-height: 1em; }
+.badge-draft { background: #b26a00; color: #fff; border-radius: 4px; padding: 0 6px; font-size: .65rem; letter-spacing: .05em; }
+.draft-note { border: 1px dashed var(--border-color); padding: 8px 12px; border-radius: 6px; }
+.post-views, .views { opacity: .75; font-size: .8em; }
+.visits-card { border: 1px solid var(--border-color); border-radius: 6px; padding: 8px 12px; margin: 10px 0; }
+.big-num { font-size: 1.3em; font-weight: 600; }
+.small-link { font-size: .8rem; }
+.check { display: flex; gap: 8px; align-items: flex-start; }
+.check input { width: auto; margin-top: 4px; }
+.muted { opacity: .7; }
+#footer-views { opacity: .8; }
+.deadline-banner { display: block; margin: 10px 0; padding: 8px 14px; border: 1px solid var(--border-color); border-radius: 8px; text-decoration: none; color: inherit; }
+.deadline-banner:hover { background: rgba(127,127,127,.12); }
+.events { list-style: none; padding: 0; margin: 8px 0 18px; display: grid; gap: 10px; }
+.event { border: 1px solid var(--border-color); border-radius: 8px; padding: 10px 14px; }
+.event-main { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.event-title { font-weight: 600; }
+.event-when { opacity: .75; font-size: .85rem; }
+.event-count { font-size: 1.4rem; font-variant-numeric: tabular-nums; margin: 4px 0; }
+.event-note { margin: 4px 0; }
+/* top-bar status colours: readable in both themes */
+.dash-ok { color: #2ecc71; }
+.dash-scan { color: #f1c40f; }
+:root[data-theme="light"] .dash-ok, body.light .dash-ok { color: #1b7f44; }
+:root[data-theme="light"] .dash-scan, body.light .dash-scan { color: #8a6500; }

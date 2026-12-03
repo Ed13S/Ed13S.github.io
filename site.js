@@ -26,10 +26,14 @@
         projects: '<p>Projects coming soon.</p>',
         feedbackIntro: '',
         contactIntro: '',
-        footer: '© Eddie13S'
+        footer: '© Eddie13S',
+        goatcounter: '',        // GoatCounter site code (set from the admin panel: Visitor counting)
+        countingSince: '',
+        visitsBefore: 0,        // optional number of visits from before counting started
+        showViewsPublic: false
     };
 
-    const state = { posts: [], content: { ...DEFAULT_CONTENT }, loadError: null };
+    const state = { posts: [], updates: [], content: { ...DEFAULT_CONTENT }, loadError: null };
 
     /* ---------- tiny helpers ---------- */
     const $ = (s, r = document) => r.querySelector(s);
@@ -49,6 +53,56 @@
     const slugify = t => t.toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/[\s_-]+/g, '-').replace(/^-+|-+$/g, '') || 'post';
     const todayISO = () => new Date().toISOString();
     const sortPosts = posts => posts.sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    const randId = () => Math.random().toString(36).slice(2, 8);
+
+    // drafts are hidden from everyone except the logged-in admin
+    const visiblePosts = () => state.posts.filter(p => isAdmin() || !p.draft);
+
+    // tags: "GitHub", "github" and "Git-Hub" are the same tag
+    const tagKey = t => String(t ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+    const parseTags = s => String(s || '').split(',').map(x => x.trim()).filter(Boolean);
+    function tagIndex(posts) {
+        const map = new Map();
+        posts.forEach(p => {
+            const seen = new Set();
+            (p.categories || []).forEach(name => {
+                const k = tagKey(name);
+                if (!k || seen.has(k)) return;
+                seen.add(k);
+                const e = map.get(k) || { key: k, count: 0, names: new Map() };
+                e.count++;
+                e.names.set(String(name), (e.names.get(String(name)) || 0) + 1);
+                map.set(k, e);
+            });
+        });
+        return [...map.values()]
+            .map(e => ({ key: e.key, count: e.count, name: [...e.names.entries()].sort((a, b) => b[1] - a[1])[0][0] }))
+            .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    }
+    function lev(a, b) {
+        if (!a.length) return b.length;
+        if (!b.length) return a.length;
+        let prev = [...Array(b.length + 1).keys()];
+        for (let i = 1; i <= a.length; i++) {
+            const cur = [i];
+            for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+            prev = cur;
+        }
+        return prev[b.length];
+    }
+    // exact = same tag spelled differently; near = probably a typo / plural / longer form of an existing tag
+    function similarTags(name, existing) {
+        const k = tagKey(name);
+        const exact = existing.find(e => e.key === k) || null;
+        if (exact) return { exact, near: [] };
+        const near = existing.filter(e => {
+            if (k.length < 3 || e.key.length < 3) return false;
+            const d = lev(k, e.key), m = Math.min(k.length, e.key.length);
+            return d <= (m >= 8 ? 2 : 1) || (m >= 4 && (e.key.includes(k) || k.includes(e.key)));
+        }).slice(0, 3);
+        return { exact: null, near };
+    }
+    const currentTag = () => new URLSearchParams(location.search).get('tag') || '';
 
     function toast(msg, isErr = false) {
         const t = $('#toast');
@@ -135,9 +189,13 @@
     }
     async function loadPublic() {
         try {
-            const [p, c] = await Promise.all([loadJSON('posts.json'), loadJSON('content.json')]);
+            const [p, c, u] = await Promise.all([
+                loadJSON('posts.json'), loadJSON('content.json'),
+                loadJSON('updates.json').catch(() => ({ updates: [] }))   // optional file
+            ]);
             state.posts = sortPosts(p.posts || []);
             state.content = { ...DEFAULT_CONTENT, ...c };
+            state.updates = Array.isArray(u.updates) ? u.updates : [];
         } catch (err) {
             state.loadError = err.message;
         }
@@ -168,14 +226,20 @@
         }
         return r.json();
     }
-    async function ghRead(file) {
-        const j = await gh(`/contents/${file}?ref=${REPO.branch}`);
-        return { data: JSON.parse(fromB64(j.content)), sha: j.sha };
+    // fallback = what to start from if the file doesn't exist yet (it is then created on the first save)
+    async function ghRead(file, fallback) {
+        try {
+            const j = await gh(`/contents/${file}?ref=${REPO.branch}`);
+            return { data: JSON.parse(fromB64(j.content)), sha: j.sha };
+        } catch (e) {
+            if (fallback !== undefined && /GitHub 404/.test(e.message)) return { data: JSON.parse(JSON.stringify(fallback)), sha: undefined };
+            throw e;
+        }
     }
     // read -> change -> write, retrying once if someone else committed in between
-    async function mutate(file, fn, message) {
+    async function mutate(file, fn, message, fallback) {
         for (let attempt = 0; ; attempt++) {
-            const { data, sha } = await ghRead(file);
+            const { data, sha } = await ghRead(file, fallback);
             fn(data);
             try {
                 await gh(`/contents/${file}`, {
@@ -190,9 +254,10 @@
         }
     }
     async function adminRefresh() {
-        const [p, c] = await Promise.all([ghRead('posts.json'), ghRead('content.json')]);
+        const [p, c, u] = await Promise.all([ghRead('posts.json'), ghRead('content.json'), ghRead('updates.json', { updates: [] })]);
         state.posts = sortPosts(p.data.posts || []);
         state.content = { ...DEFAULT_CONTENT, ...c.data };
+        state.updates = Array.isArray(u.data.updates) ? u.data.updates : [];
     }
     const SAVED_MSG = 'Saved. Everyone will see it in about a minute, once GitHub Pages rebuilds.';
 
@@ -228,6 +293,7 @@
         ['index.html', 'Home', 'home'],
         ['about.html', 'About me', 'about'],
         ['projects.html', 'Projects', 'projects'],
+        ['updates.html', 'Updates', 'updates'],
         ['feedback.html', 'Feedback', 'feedback'],
         ['contact.html', 'Contact Me', 'contact']
     ];
@@ -244,10 +310,10 @@
             <div id="custom-alert"><div class="alert-header">_SYSTEM_NOTIFICATION</div>
                 <p id="alert-msg"></p><button id="alert-btn" type="button">ACKNOWLEDGE</button></div>
             ${PAGE === 'home' ? `<div class="system-dashboard">
-                <div class="dash-item">STATUS: <span style="color:#2ecc71">ENCRYPTED</span></div>
+                <div class="dash-item">STATUS: <span class="dash-ok">ENCRYPTED</span></div>
                 <div class="dash-item" id="live-clock">00:00:00</div>
                 <div class="dash-item" id="user-ip">IP: FETCHING...</div>
-                <div class="dash-item" style="color:#f1c40f">SCANNING: <span id="port-scanner">PORT 80</span></div>
+                <div class="dash-item dash-scan">SCANNING: <span id="port-scanner">PORT 80</span></div>
             </div>` : ''}
             <div class="container">
                 <header class="custom-header"><div class="inner-header">
@@ -261,7 +327,7 @@
                     </nav>
                 </div></header>
                 <main id="main"></main>
-                <footer class="site-footer">${esc(state.content.footer)}</footer>
+                <footer class="site-footer">${esc(state.content.footer)}<span id="footer-views"></span></footer>
             </div>
             <button id="backToTop" type="button" aria-label="Back to top">⬆</button>
             <div id="toast" role="status"></div>`;
@@ -291,23 +357,27 @@
     }
 
     /* ---------- pages ---------- */
-    const chips = p => (p.categories || []).map(c => `<span class="chip">${esc(c)}</span>`).join('');
+    const chips = p => (p.categories || []).map(c => `<a class="chip" href="index.html?tag=${encodeURIComponent(c)}" title="Show all posts tagged ${esc(c)}">${esc(c)}</a>`).join('');
 
     function postCard(p) {
-        return `<div class="post-wrapper"><a class="post-card" href="post.html?p=${encodeURIComponent(p.slug)}">
-            <div class="post-date">${fmtDate(p.date)}</div>
-            <span class="post-title">${esc(p.title)}</span>
-            <div class="post-category">${chips(p)}</div></a></div>`;
+        return `<div class="post-wrapper"><article class="post-card">
+            <div class="post-date">${fmtDate(p.date)}${p.draft ? ' <span class="badge-draft">DRAFT</span>' : ''}</div>
+            <a class="post-title" href="post.html?p=${encodeURIComponent(p.slug)}">${esc(p.title)}</a>
+            <div class="post-category">${chips(p)}</div></article></div>`;
     }
 
     function renderHome() {
         document.title = `${state.content.siteName} // SECURE`;
         $('#main').innerHTML = `
             <div class="custom-header"><p id="typing-text" style="margin:0;min-height:1.2rem"></p></div>
+            <div id="deadline-banner"></div>
             <input type="text" id="post-search" placeholder="Search all posts..." aria-label="Search posts" autocomplete="off">
             <div id="admin-panel" hidden></div>
+            <div id="tag-area"></div>
             <div id="posts-container"></div>`;
-        drawPosts(state.posts);
+        drawTags();
+        drawBanner();
+        filterPosts('');
         $('#post-search').oninput = e => {
             const val = e.target.value.toLowerCase().trim();
             if (['hack', 'root', 'exploit'].includes(val)) { activateFirewall(); return; }
@@ -333,8 +403,27 @@
         }
     }
     function filterPosts(val) {
-        const hay = p => `${p.title} ${(p.categories || []).join(' ')} ${stripTags(p.body)}`.toLowerCase();
-        drawPosts(val ? state.posts.filter(p => hay(p).includes(val)) : state.posts);
+        const ck = tagKey(currentTag());
+        let list = visiblePosts();
+        if (ck) list = list.filter(p => (p.categories || []).some(c => tagKey(c) === ck));
+        if (val) {
+            const hay = p => `${p.title} ${(p.categories || []).join(' ')} ${stripTags(p.body)}`.toLowerCase();
+            list = list.filter(p => hay(p).includes(val));
+        }
+        drawPosts(list);
+        drawTags();
+    }
+    // the tag bar: every tag in use (with how many posts), click one to show only those posts
+    function drawTags() {
+        const box = $('#tag-area');
+        if (!box) return;
+        const tags = tagIndex(visiblePosts());
+        const cur = currentTag(), ck = tagKey(cur);
+        const curName = (tags.find(t => t.key === ck) || {}).name || cur;
+        if (!tags.length && !cur) { box.innerHTML = ''; return; }
+        box.innerHTML = `${cur ? `<p class="tag-filter">Showing posts tagged <b>“${esc(curName)}”</b> · <a href="index.html">show all posts ✕</a></p>` : ''}
+            <div class="tag-bar" aria-label="Tags"><span class="tag-bar-label">Tags:</span>${tags.map(t =>
+                `<a class="chip${t.key === ck ? ' active' : ''}" href="index.html?tag=${encodeURIComponent(t.name)}">${esc(t.name)} <small>${t.count}</small></a>`).join('')}</div>`;
     }
 
     function typeWriter(text) {
@@ -357,7 +446,7 @@
 
     function renderPost() {
         const slug = new URLSearchParams(location.search).get('p');
-        const p = state.posts.find(x => x.slug === slug);
+        const p = visiblePosts().find(x => x.slug === slug);
         if (!p) {
             document.title = `Post not found - ${state.content.siteName}`;
             $('#main').innerHTML = `<article class="custom-header"><h1 class="post-heading">Post not found</h1>
@@ -367,7 +456,8 @@
         }
         document.title = `${p.title} - ${state.content.siteName}`;
         $('#main').innerHTML = `<article class="custom-header">
-            <div class="post-date">${fmtDate(p.date)}</div>
+            ${p.draft ? '<p class="draft-note">📝 <b>Draft.</b> Only you can see this post. Untick “Draft” when you edit it to publish it.</p>' : ''}
+            <div class="post-date">${fmtDate(p.date)} <span class="post-views" id="post-views" hidden></span></div>
             <h1 class="post-heading">${esc(p.title)}</h1>
             <div class="post-category">${chips(p)}</div>
             <div class="post-body">${render(p.body)}</div>
@@ -379,16 +469,19 @@
             $('#edit-post').onclick = () => openPostEditor(p);
             $('#del-post').onclick = () => deletePost(p.slug, p.title).then(ok => { if (ok) location.href = 'index.html'; });
         }
+        showPostViews(p.slug);
     }
 
     const PAGES = {
         about: { title: 'About me', field: 'about' },
         projects: { title: 'Projects', field: 'projects' },
         feedback: { title: 'Feedback', field: 'feedbackIntro', form: 'feedback' },
-        contact: { title: 'Contact Me', field: 'contactIntro', form: 'contact' }
+        contact: { title: 'Contact Me', field: 'contactIntro', form: 'contact' },
+        updates: { title: 'Updates', custom: true }
     };
     function renderPage() {
         const cfg = PAGES[PAGE];
+        if (PAGE === 'updates') return renderUpdates();
         document.title = `${cfg.title} - ${state.content.siteName}`;
         $('#main').innerHTML = `<section class="custom-header">
             <h1 class="post-heading">${cfg.title}</h1>
@@ -412,10 +505,253 @@
         return { el: m, close };
     }
 
+
+    /* ---------- visitor counting (GoatCounter) ---------- */
+    const gcCode = () => String(state.content.goatcounter || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\.goatcounter\.com.*$/, '').replace(/[^a-z0-9-]/g, '');
+    const virtualPath = () => PAGE === 'home' ? '/' : PAGE === 'post' ? '/post/' + (new URLSearchParams(location.search).get('p') || '') : '/' + PAGE;
+    function trackPageview() {
+        const code = gcCode();
+        if (!code || isAdmin()) return;               // your own visits are never counted
+        window.goatcounter = { no_onload: true };
+        const sc = document.createElement('script');
+        sc.async = true;
+        sc.src = 'https://gc.zgo.at/count.js';
+        sc.dataset.goatcounter = `https://${code}.goatcounter.com/count`;
+        sc.onload = () => { try { window.goatcounter.count({ path: virtualPath(), title: document.title }); } catch { /* ignore */ } };
+        document.head.appendChild(sc);
+    }
+    const gcCache = {};
+    // number of views for a path ('TOTAL' = whole site); null = unavailable, 0 = none yet
+    function gcCount(path) {
+        const code = gcCode();
+        if (!code) return Promise.resolve(null);
+        if (!gcCache[path]) {
+            const url = `https://${code}.goatcounter.com/counter/${path === 'TOTAL' ? 'TOTAL' : encodeURIComponent(path)}.json`;
+            gcCache[path] = fetch(url).then(async r => {
+                if (r.status === 404) return 0;
+                if (!r.ok) return null;
+                const j = await r.json();
+                return parseInt(String(j.count).replace(/\D/g, ''), 10) || 0;
+            }).catch(() => null);
+        }
+        return gcCache[path];
+    }
+    const fmtNum = n => Number(n).toLocaleString('en-AU');
+    async function showPostViews(slug) {
+        const el = $('#post-views');
+        if (!el || !(isAdmin() || state.content.showViewsPublic)) return;
+        const n = await gcCount('/post/' + slug);
+        if (n === null) return;
+        el.hidden = false;
+        el.textContent = `· 👁 ${fmtNum(n)} view${n === 1 ? '' : 's'}`;
+    }
+    async function showFooterViews() {
+        const el = $('#footer-views');
+        if (!el || !state.content.showViewsPublic) return;
+        const n = await gcCount('TOTAL');
+        if (n === null) return;
+        el.textContent = ` · ${fmtNum(n + (Number(state.content.visitsBefore) || 0))} visits`;
+    }
+    function openVisitorSettings() {
+        const c = state.content;
+        const m = modal('Visitor counting', `
+            <p class="hint"><b>How to turn it on (free, 2 minutes):</b> 1) Sign up at <a href="https://www.goatcounter.com/signup" target="_blank" rel="noopener noreferrer">goatcounter.com/signup</a> and pick a site code (e.g. <i>eddie13s</i>).
+            2) In GoatCounter go to <b>Settings → Site</b> and tick <b>Allow adding visitor counts on your website</b>. 3) Type the code below and save.
+            Counts are cached for up to 4 hours. Your own visits (while logged in as admin) are not counted.</p>
+            <label>GoatCounter site code<input id="vs-code" value="${esc(c.goatcounter)}" placeholder="eddie13s" autocomplete="off"></label>
+            <div class="row">
+                <label>Counting started on (shown to you)<input type="date" id="vs-since" value="${esc(c.countingSince)}"></label>
+                <label>Visits from before that (optional)<input type="number" min="0" id="vs-before" value="${esc(c.visitsBefore || 0)}"></label>
+            </div>
+            <p class="hint"><b>About back-dating:</b> a static site keeps no visitor log, so past visits can't be recovered. If you know an older number (e.g. all-time views from your old WordPress stats), type it above and it is added to the total.</p>
+            <label class="check"><input type="checkbox" id="vs-public" ${c.showViewsPublic ? 'checked' : ''}> Show view counts to everyone (footer total + views on each post). Off = only you see them.</label>
+            <div class="actions"><button class="primary" id="vs-save" type="button">Save</button><button data-close type="button">Cancel</button></div>
+            <p class="form-status" id="vs-status"></p>`);
+        $('#vs-save', m.el).onclick = async () => {
+            const vals = {
+                goatcounter: $('#vs-code', m.el).value.trim(),
+                countingSince: $('#vs-since', m.el).value,
+                visitsBefore: Math.max(0, parseInt($('#vs-before', m.el).value, 10) || 0),
+                showViewsPublic: $('#vs-public', m.el).checked
+            };
+            const st = $('#vs-status', m.el); st.textContent = 'Saving to GitHub…';
+            try {
+                const data = await mutate('content.json', d => Object.assign(d, vals), 'Admin: visitor counting settings');
+                state.content = { ...DEFAULT_CONTENT, ...data };
+                Object.keys(gcCache).forEach(k => delete gcCache[k]);
+                m.close(); renderAdminPanel(); toast(SAVED_MSG);
+            } catch (e) { st.textContent = e.message; }
+        };
+    }
+    // the admin panel's visitors card + per-post numbers
+    async function fillAdminStats(el) {
+        const box = $('#ap-visits', el);
+        if (!box) return;
+        if (!gcCode()) { box.innerHTML = `<b>Visitors:</b> not set up yet. <button class="small" id="ap-vs" type="button">Set up visitor counting</button>`; $('#ap-vs', el).onclick = openVisitorSettings; return; }
+        box.innerHTML = '<b>Visitors:</b> loading…';
+        const total = await gcCount('TOTAL');
+        const before = Number(state.content.visitsBefore) || 0;
+        const since = state.content.countingSince ? ` since ${esc(fmtDate(state.content.countingSince))}` : '';
+        box.innerHTML = total === null
+            ? `<b>Visitors:</b> couldn't read the counter. Check the code and that "Allow adding visitor counts" is ticked in GoatCounter. <button class="small" id="ap-vs" type="button">Settings</button>`
+            : `<b>Visitors:</b> <span class="big-num">${fmtNum(total + before)}</span> total views${since}${before ? ` <small>(includes ${fmtNum(before)} from before counting)</small>` : ''}
+               <button class="small" id="ap-vs" type="button">Settings</button> <a class="small-link" href="https://${gcCode()}.goatcounter.com" target="_blank" rel="noopener noreferrer">full stats ↗</a>`;
+        const b = $('#ap-vs', el); if (b) b.onclick = openVisitorSettings;
+        for (const sp of $$('[data-views]', el)) {
+            const n = await gcCount('/post/' + sp.dataset.views);
+            sp.textContent = n === null ? '' : `👁 ${fmtNum(n)}`;
+        }
+    }
+
+    /* ---------- updates page: several timed events with live countdowns ---------- */
+    const dhms = ms => {
+        let t = Math.max(0, Math.floor(ms / 1000));
+        const d = Math.floor(t / 86400); t -= d * 86400;
+        const h = Math.floor(t / 3600); t -= h * 3600;
+        const m = Math.floor(t / 60), sec = t - m * 60;
+        return d ? `${d}d ${h}h ${m}m ${sec}s` : h ? `${h}h ${m}m ${sec}s` : `${m}m ${sec}s`;
+    };
+    const evTime = u => new Date(u.date).getTime();
+    const fmtDateTime = d => new Date(d).toLocaleString('en-AU', { dateStyle: 'medium', timeStyle: 'short' });
+    const upcoming = () => state.updates.filter(u => evTime(u) > Date.now()).sort((a, b) => evTime(a) - evTime(b));
+    let tickTimer = null;
+    function startTicker() {
+        clearInterval(tickTimer);
+        const tick = () => {
+            $$('[data-countdown]').forEach(el => {
+                const ms = Number(el.dataset.countdown) - Date.now();
+                if (ms <= 0 && !el.dataset.done) { el.dataset.done = '1'; if (PAGE === 'updates') renderUpdates(); else drawBanner(); }
+                else el.textContent = dhms(ms);
+            });
+        };
+        tick();
+        tickTimer = setInterval(tick, 1000);
+    }
+    function drawBanner() {
+        const box = $('#deadline-banner');
+        if (!box) return;
+        const next = upcoming()[0];
+        if (!next) { box.innerHTML = ''; return; }
+        box.innerHTML = `<a class="deadline-banner" href="updates.html">⏳ <b>${esc(next.title)}</b> in <span data-countdown="${evTime(next)}"></span> <small>(all updates →)</small></a>`;
+        startTicker();
+    }
+    function eventLink(u) {
+        if (u.postSlug) {
+            const p = state.posts.find(x => x.slug === u.postSlug);
+            if (p && (!p.draft || isAdmin())) return `<a href="post.html?p=${encodeURIComponent(p.slug)}">${p.draft ? '📝 Draft: ' : 'Read: '}${esc(p.title)}</a>`;
+            return `<span class="muted">Post coming soon</span>`;
+        }
+        const url = normalizeUrl(u.url);
+        return url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">More info ↗</a>` : '';
+    }
+    function eventCard(u, isUp) {
+        return `<li class="event${isUp ? ' up' : ''}">
+            <div class="event-main"><span class="event-title">${esc(u.title)}</span>
+            <span class="event-when">${esc(fmtDateTime(u.date))}</span></div>
+            ${isUp ? `<div class="event-count" data-countdown="${evTime(u)}"></div>` : ''}
+            ${u.note ? `<p class="event-note">${esc(u.note)}</p>` : ''}
+            <div class="event-links">${eventLink(u)}</div>
+            ${isAdmin() ? `<div class="actions"><button class="small" data-ev-edit="${esc(u.id)}" type="button">Edit</button><button class="small danger" data-ev-del="${esc(u.id)}" type="button">Delete</button></div>` : ''}</li>`;
+    }
+    function renderUpdates() {
+        document.title = `Updates - ${state.content.siteName}`;
+        const up = upcoming();
+        const past = state.updates.filter(u => evTime(u) <= Date.now()).sort((a, b) => evTime(b) - evTime(a));
+        $('#main').innerHTML = `<section class="custom-header">
+            <h1 class="post-heading">Updates</h1>
+            <div class="post-body"><p>Things I'm working on, with timers for when they're due.</p></div>
+            ${isAdmin() ? `<div class="post-actions"><button class="primary" id="ev-new" type="button">+ Add event / deadline</button></div>` : ''}
+            <h2>Coming up</h2>
+            ${up.length ? `<ul class="events">${up.map(u => eventCard(u, true)).join('')}</ul>` : '<p class="muted">Nothing scheduled right now.</p>'}
+            ${past.length ? `<h2>Past</h2><ul class="events">${past.map(u => eventCard(u, false)).join('')}</ul>` : ''}
+        </section>`;
+        startTicker();
+        if (isAdmin()) {
+            $('#ev-new').onclick = () => openEventEditor(null);
+            $$('[data-ev-edit]').forEach(b => b.onclick = () => openEventEditor(state.updates.find(u => u.id === b.dataset.evEdit)));
+            $$('[data-ev-del]').forEach(b => b.onclick = async () => {
+                const u = state.updates.find(x => x.id === b.dataset.evDel);
+                if (!confirm(`Delete "${u.title}"?`)) return;
+                try {
+                    const d = await mutate('updates.json', x => { x.updates = (x.updates || []).filter(e => e.id !== u.id); }, `Admin: delete event "${u.title}"`, { updates: [] });
+                    state.updates = d.updates; renderUpdates(); toast('Deleted. ' + SAVED_MSG);
+                } catch (e) { toast(e.message, true); }
+            });
+        }
+    }
+    const toLocalInput = iso => { const d = new Date(iso); if (isNaN(d)) return ''; const p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+    function openEventEditor(ev) {
+        const isNew = !ev;
+        const e0 = ev || { id: randId() + randId(), title: '', date: new Date(Date.now() + 7 * 864e5).toISOString(), note: '', postSlug: '', url: '' };
+        const m = modal(isNew ? 'New event' : 'Edit event', `
+            <label>What is happening?<input id="ev-title" value="${esc(e0.title)}" placeholder="e.g. MakeSpec v4 release"></label>
+            <label>When (your local time)<input type="datetime-local" id="ev-date" value="${esc(toLocalInput(e0.date))}"></label>
+            <label>Note (optional)<input id="ev-note" value="${esc(e0.note)}"></label>
+            <label>Link to a post (drafts work too)<select id="ev-post"><option value="">— none —</option>${state.posts.map(p => `<option value="${esc(p.slug)}" ${p.slug === e0.postSlug ? 'selected' : ''}>${p.draft ? '[draft] ' : ''}${esc(p.title)}</option>`).join('')}</select></label>
+            <label>…or any web address (optional)<input id="ev-url" value="${esc(e0.url)}" placeholder="https://"></label>
+            <div class="actions"><button class="primary" id="ev-save" type="button">Save</button><button data-close type="button">Cancel</button></div>
+            <p class="form-status" id="ev-status"></p>`);
+        $('#ev-save', m.el).onclick = async () => {
+            const st = $('#ev-status', m.el), title = $('#ev-title', m.el).value.trim(), dv = $('#ev-date', m.el).value;
+            if (!title || !dv) { st.textContent = 'Give it a title and a date and time.'; return; }
+            const next = { id: e0.id, title, date: new Date(dv).toISOString(), note: $('#ev-note', m.el).value.trim(), postSlug: $('#ev-post', m.el).value, url: $('#ev-url', m.el).value.trim() };
+            st.textContent = 'Saving to GitHub…';
+            try {
+                const d = await mutate('updates.json', x => {
+                    x.updates = x.updates || [];
+                    const i = x.updates.findIndex(e => e.id === next.id);
+                    if (i >= 0) x.updates[i] = next; else x.updates.push(next);
+                }, `Admin: ${isNew ? 'add' : 'edit'} event "${title}"`, { updates: [] });
+                state.updates = d.updates; m.close(); renderUpdates(); toast(SAVED_MSG);
+            } catch (e) { st.textContent = e.message; }
+        };
+    }
+
+    /* ---------- pictures: pasted / dropped / chosen images are uploaded to the repo's images/ folder on save ---------- */
+    function shrinkImage(file) {
+        return new Promise(resolve => {
+            const ext0 = (file.name.match(/\.(\w+)$/) || [, ''])[1].toLowerCase();
+            const keep = { blob: file, ext: /^(gif|svg|webp|png|jpe?g)$/.test(ext0) ? ext0 : (file.type.split('/')[1] || 'png').replace('svg+xml', 'svg').replace('jpeg', 'jpg') };
+            if (/gif|svg/.test(file.type)) return resolve(keep);
+            const img = new Image(), u = URL.createObjectURL(file);
+            img.onload = () => {
+                try {
+                    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+                    const c = document.createElement('canvas');
+                    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+                    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+                    c.toBlob(b => {
+                        if (b && b.type === 'image/webp') resolve({ blob: b, ext: 'webp' });
+                        else c.toBlob(j => resolve(j ? { blob: j, ext: 'jpg' } : keep), 'image/jpeg', 0.9);
+                    }, 'image/webp', 0.9);
+                } catch { resolve(keep); }
+                URL.revokeObjectURL(u);
+            };
+            img.onerror = () => { URL.revokeObjectURL(u); resolve(keep); };
+            img.src = u;
+        });
+    }
+    const blobToB64 = b => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(b); });
+    // replaces every blob: picture in the html with a real file committed to images/
+    async function uploadImages(html, rich, onStatus) {
+        const urls = [...new Set([...html.matchAll(/src="(blob:[^"]+)"/g)].map(m => m[1]))];
+        let n = 0;
+        for (const u of urls) {
+            const file = rich.pending.get(u);
+            if (!file) { html = html.split(`src="${u}"`).join('src=""'); continue; }
+            onStatus(`Uploading picture ${++n} of ${urls.length}…`);
+            const { blob, ext } = await shrinkImage(file);
+            const name = `images/${Date.now().toString(36)}-${randId()}.${ext}`;
+            await gh(`/contents/${name}`, { method: 'PUT', body: JSON.stringify({ message: 'Admin: upload picture', content: await blobToB64(blob), branch: REPO.branch }) });
+            html = html.split(u).join(name);
+        }
+        return html;
+    }
+
     /* ---------- Word-style editor: "Simple editor" tab + "Code" tab ---------- */
     const pageLinks = () => [
         ['index.html', 'Home'], ['about.html', 'About me'], ['projects.html', 'Projects'],
-        ['feedback.html', 'Feedback'], ['contact.html', 'Contact Me'],
+        ['feedback.html', 'Feedback'], ['contact.html', 'Contact Me'], ['updates.html', 'Updates'],
         ...state.posts.map(p => ['post.html?p=' + encodeURIComponent(p.slug), 'Post: ' + p.title])
     ];
 
@@ -758,18 +1094,29 @@
         }
 
         /* ---- picture dialog ---- */
+        const pending = new Map();   // blob: url -> File, uploaded when the post is saved
+        function addImageFiles(files) {
+            const imgs = [...files].filter(f => /^image\//.test(f.type));
+            imgs.forEach(f => { const u = URL.createObjectURL(f); pending.set(u, f); insertHTMLAtCaret(`<img src="${u}" alt="">`); });
+            if (imgs.length) hint.textContent = 'Picture added. It is uploaded to your site when you press Save.';
+            return imgs.length;
+        }
         function openImagePanel() {
             saveRange(); restoreRange(); saveRange();
             panel.hidden = false;
             panel.innerHTML = `<strong>Add a picture</strong>
-                <label>Picture web address<input class="im-url" placeholder="https://example.com/picture.png" inputmode="url" autocomplete="off"></label>
+                <label>Upload from this device<input type="file" class="im-file" accept="image/*" multiple></label>
+                <p class="hint">Tip: you can also just <b>paste a screenshot</b> (Ctrl/⌘+V) or drag a picture into the text.</p>
+                <label>…or a picture web address<input class="im-url" placeholder="https://example.com/picture.png" inputmode="url" autocomplete="off"></label>
                 <label>Short description (for people who can't see it)<input class="im-alt" placeholder="e.g. my project screenshot"></label>
                 <div class="actions"><button type="button" class="primary" data-im="apply">Add picture</button><button type="button" data-im="cancel">Cancel</button></div>
                 <p class="form-status" role="alert"></p>`;
             $('[data-im="cancel"]', panel).onclick = closePanel;
+            $('.im-file', panel).onchange = e => { const fs = e.target.files; closePanel(); addImageFiles(fs); };
             const apply = () => {
                 const url = normalizeUrl($('.im-url', panel).value);
-                if (!url || /^(mailto:|tel:)/i.test(url)) { $('.form-status', panel).textContent = 'Paste the address of the picture (it should start with https://).'; return; }
+                if (!url || /^(mailto:|tel:)/i.test(url)) { $('.form-status', panel).textContent = 'Choose a file above, or paste the address of the picture (it should start with https://).'; return; }
+                if (/^https?:\/\/(www\.)?(ibb\.co|imgbb\.com|imgur\.com)\/[\w-]+\/?$/i.test(url)) { $('.form-status', panel).textContent = 'That is a web page about the picture, not the picture itself. Easier: skip imgbb, and paste the screenshot straight into the post or use “Upload from this device”.'; return; }
                 const img = document.createElement('img');
                 img.setAttribute('src', url);
                 img.setAttribute('alt', $('.im-alt', panel).value.trim());
@@ -944,6 +1291,8 @@
             const cd = e.clipboardData;
             if (!cd) return;
             const html = cd.getData('text/html'), text = cd.getData('text/plain');
+            const files = [...(cd.files || [])].filter(f => /^image\//.test(f.type));
+            if (files.length) { e.preventDefault(); addImageFiles(files); return; }   // screenshot paste
             e.preventDefault();
             if (html) {
                 const t = document.createElement('template');
@@ -952,6 +1301,12 @@
                 t.content.querySelectorAll('span,font,meta').forEach(n => n.replaceWith(...n.childNodes));
                 insertHTMLAtCaret(t.innerHTML);
             } else insertHTMLAtCaret(esc(text).replace(/\n/g, '<br>'));
+        });
+
+        visual.addEventListener('dragover', e => { if ([...(e.dataTransfer.types || [])].includes('Files')) e.preventDefault(); });
+        visual.addEventListener('drop', e => {
+            const fs = [...(e.dataTransfer.files || [])].filter(f => /^image\//.test(f.type));
+            if (fs.length) { e.preventDefault(); visual.focus(); addImageFiles(fs); }
         });
 
         /* ---- the two tabs ---- */
@@ -975,7 +1330,7 @@
         $$('.rte-tab', el).forEach(t => { t.onclick = () => setMode(t.dataset.mode); });
 
         return {
-            el,
+            el, pending,
             getHTML: () => (mode === 'code' ? code.value : getVisualHTML()),
             setMode,
             focus: () => (mode === 'code' ? code : visual).focus()
@@ -991,8 +1346,10 @@
             <label>Title<input id="pe-title" value="${esc(p.title)}"></label>
             <div class="row">
                 <label>Date<input type="date" id="pe-date" value="${esc(String(p.date).slice(0, 10))}"></label>
-                <label>Categories (comma separated)<input id="pe-cats" value="${esc((p.categories || []).join(', '))}"></label>
+                <label>Tags (comma separated)<input id="pe-cats" value="${esc((p.categories || []).join(', '))}" autocomplete="off"></label>
             </div>
+            <div class="tag-help"><div class="hint">Tags already used (click to add or remove):</div><div id="pe-tagpick" class="tag-bar"></div><p class="hint tag-warn" id="pe-tagwarn" role="status"></p></div>
+            <label class="check"><input type="checkbox" id="pe-draft" ${p.draft ? 'checked' : ''}> Draft (hidden from visitors; only you can see it. You can still link to it from Updates)</label>
             <label>Address (post.html?p=…)<input id="pe-slug" value="${esc(p.slug)}" ${isNew ? '' : 'readonly'}></label>
             <div class="field"><div class="field-label">Post text</div><div id="pe-rich"></div></div>
             <div class="actions"><button class="primary" id="pe-save" type="button">Save post</button><button data-close type="button">Cancel</button></div>
@@ -1000,6 +1357,27 @@
         const root = m.el;
         const rich = richEditor(p.body, { label: 'Post text' });
         $('#pe-rich', root).appendChild(rich.el);
+        const known = tagIndex(state.posts.filter(x => x.slug !== p.slug));
+        const catsEl = $('#pe-cats', root);
+        const drawTagHelp = () => {
+            const typed = parseTags(catsEl.value), tk = new Set(typed.map(tagKey));
+            $('#pe-tagpick', root).innerHTML = known.length ? known.map(t => `<button type="button" class="chip${tk.has(t.key) ? ' active' : ''}" data-tag="${esc(t.name)}">${esc(t.name)} <small>${t.count}</small></button>`).join('') : '<span class="hint">none yet</span>';
+            const msgs = [];
+            typed.forEach(t => {
+                const r = similarTags(t, known);
+                if (r.exact && r.exact.name !== t) msgs.push(`“${esc(t)}” will be saved as “${esc(r.exact.name)}” (existing tag).`);
+                else if (r.near.length) msgs.push(`“${esc(t)}” looks like ${r.near.map(n => `“${esc(n.name)}”`).join(' / ')}. Same thing? Click it above instead.`);
+            });
+            $('#pe-tagwarn', root).innerHTML = msgs.join('<br>');
+        };
+        $('#pe-tagpick', root).onclick = e => {
+            const b = e.target.closest('[data-tag]'); if (!b) return;
+            const cur = parseTags(catsEl.value), k = tagKey(b.dataset.tag);
+            catsEl.value = (cur.some(t => tagKey(t) === k) ? cur.filter(t => tagKey(t) !== k) : [...cur, b.dataset.tag]).join(', ');
+            drawTagHelp();
+        };
+        catsEl.addEventListener('input', drawTagHelp);
+        drawTagHelp();
         let slugTouched = !isNew;
         $('#pe-slug', root).addEventListener('input', () => { slugTouched = true; });
         $('#pe-title', root).addEventListener('input', e => { if (!slugTouched) $('#pe-slug', root).value = slugify(e.target.value); });
@@ -1011,14 +1389,22 @@
             const date = $('#pe-date', root).value || todayISO().slice(0, 10);
             if (!title) { status.textContent = 'Give the post a title.'; return; }
             if (isNew && state.posts.some(x => x.slug === slug)) { status.textContent = 'A post with that address already exists. Change the address.'; return; }
+            const canon = [];
+            parseTags(catsEl.value).forEach(t => {
+                const hit = known.find(e => e.key === tagKey(t)), name = hit ? hit.name : t;
+                if (!canon.some(c => tagKey(c) === tagKey(name))) canon.push(name);
+            });
             const timePart = String(p.date).includes('T') ? String(p.date).slice(11) : todayISO().slice(11);
             const next = {
                 slug, title, date: `${date}T${timePart}`,
-                categories: $('#pe-cats', root).value.split(',').map(s => s.trim()).filter(Boolean),
+                categories: canon,
                 body: rich.getHTML()
             };
+            if ($('#pe-draft', root).checked) next.draft = true;
             btn.disabled = true; status.textContent = 'Saving to GitHub…';
             try {
+                next.body = await uploadImages(next.body, rich, t => { status.textContent = t; });
+                status.textContent = 'Saving to GitHub…';
                 const data = await mutate('posts.json', d => {
                     d.posts = d.posts || [];
                     const i = d.posts.findIndex(x => x.slug === slug);
@@ -1130,19 +1516,31 @@
             <div class="actions">
                 <button class="primary" id="ap-new" type="button">New post</button>
                 <button id="ap-site" type="button">Edit site text</button>
+                <button id="ap-upd" type="button">Updates &amp; timers</button>
                 <button id="ap-reload" type="button">Reload from GitHub</button>
                 <button class="danger" id="ap-logout" type="button">Log out</button>
             </div>
-            <ul class="admin-list">${state.posts.map(p => `<li><span>${esc(p.title)} <small>(${fmtDate(p.date)})</small></span>
+            <div id="ap-visits" class="visits-card"></div>
+            <ul class="admin-list">${state.posts.map(p => `<li><span>${esc(p.title)}${p.draft ? ' <span class="badge-draft">DRAFT</span>' : ''} <small>(${fmtDate(p.date)})</small> <small class="views" data-views="${esc(p.slug)}"></small></span>
                 <span><button class="small" data-edit="${esc(p.slug)}" type="button">Edit</button>
                 <button class="small danger" data-del="${esc(p.slug)}" type="button">Delete</button></span></li>`).join('')}</ul>
             <p class="hint">Changes are saved to GitHub and show for everyone after the site rebuilds (about a minute).</p>`;
         $('#ap-new').onclick = () => openPostEditor(null);
+        $('#ap-upd').onclick = () => { location.href = 'updates.html'; };
+        fillAdminStats(el);
         $('#ap-site').onclick = () => openSiteEditor();
         $('#ap-reload').onclick = async () => {
             try { await adminRefresh(); refreshView(); renderAdminPanel(); toast('Reloaded.'); } catch (e) { toast(e.message, true); }
         };
-        $('#ap-logout').onclick = () => { store.del(TOKEN_KEY); store.del(OR.keyK); store.del(OR.modelK); renderAdminPanel(); toast('Logged out.'); };
+        $('#ap-logout').onclick = () => {
+            store.del(TOKEN_KEY); store.del(OR.keyK); store.del(OR.modelK);
+            const sb = $('#post-search');
+            if (sb) sb.value = '';                 // "admin" no longer sits in the search box
+            el.hidden = true; el.innerHTML = '';
+            filterPosts('');                       // drafts disappear again
+            drawBanner();
+            toast('Logged out.');
+        };
         $$('[data-edit]', el).forEach(b => b.onclick = () => openPostEditor(state.posts.find(p => p.slug === b.dataset.edit)));
         $$('[data-del]', el).forEach(b => b.onclick = () => deletePost(b.dataset.del, (state.posts.find(p => p.slug === b.dataset.del) || {}).title));
     }
@@ -1156,6 +1554,7 @@
         if (PAGE === 'home') renderHome();
         else if (PAGE === 'post') renderPost();
         else if (PAGES[PAGE]) renderPage();
+        showFooterViews();
         if (panelOpen) { $('#post-search').value = 'admin'; $('#admin-panel').hidden = false; renderAdminPanel(); }
     }
 
@@ -1167,6 +1566,7 @@
         // instead of the public copy, which lags behind by about a minute.
         if (isAdmin()) { try { await adminRefresh(); } catch { /* fall back to the public copy */ } }
         renderAll();
+        trackPageview();
     }
     main();
 })();
