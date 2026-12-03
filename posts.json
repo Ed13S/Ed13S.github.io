@@ -5,9 +5,9 @@
       "title": "Contact Me Form",
       "date": "2026-01-12T03:35:48Z",
       "categories": [
-        "Uncategorized"
+        "Contact"
       ],
-      "body": "[contact-form]"
+      "body": "<p>[contact-form]</p>"
     },
     {
       "slug": "my-favourite-project",
