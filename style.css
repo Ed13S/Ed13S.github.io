@@ -246,3 +246,4 @@ button.chip { font: inherit; font-size: 0.72rem; cursor: pointer; box-shadow: no
 .c3d-ctl input[type=range] { width: 160px; padding: 0; }
 #hl-btn { position: absolute; z-index: 50; }
 .comments { margin-top: 28px; }
+.comment{border-left:3px solid var(--border-color);padding:2px 12px;margin:10px 0}

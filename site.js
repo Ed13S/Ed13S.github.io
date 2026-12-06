@@ -31,10 +31,10 @@
         countingSince: '',
         visitsBefore: 0,        // optional number of visits from before counting started
         showViewsPublic: false,
-        commentsEnabled: false   // comments on posts (utterances, stored as GitHub issues)
+        commentsEnabled: false   // comments on posts (no login; you approve them)
     };
 
-    const state = { posts: [], updates: [], content: { ...DEFAULT_CONTENT }, loadError: null };
+    const state = { posts: [], updates: [], comments: [], content: { ...DEFAULT_CONTENT }, loadError: null };
 
     /* ---------- tiny helpers ---------- */
     const $ = (s, r = document) => r.querySelector(s);
@@ -190,10 +190,12 @@
     }
     async function loadPublic() {
         try {
-            const [p, c, u] = await Promise.all([
+            const [p, c, u, cm] = await Promise.all([
                 loadJSON('posts.json'), loadJSON('content.json'),
-                loadJSON('updates.json').catch(() => ({ updates: [] }))   // optional file
+                loadJSON('updates.json').catch(() => ({ updates: [] })),   // optional file
+                loadJSON('comments.json').catch(() => ({ comments: [] }))  // optional file
             ]);
+            state.comments = Array.isArray(cm.comments) ? cm.comments : [];
             state.posts = sortPosts(p.posts || []);
             state.content = { ...DEFAULT_CONTENT, ...c };
             state.updates = Array.isArray(u.updates) ? u.updates : [];
@@ -255,7 +257,8 @@
         }
     }
     async function adminRefresh() {
-        const [p, c, u] = await Promise.all([ghRead('posts.json'), ghRead('content.json'), ghRead('updates.json', { updates: [] })]);
+        const [p, c, u, cm] = await Promise.all([ghRead('posts.json'), ghRead('content.json'), ghRead('updates.json', { updates: [] }), ghRead('comments.json', { comments: [] })]);
+        state.comments = Array.isArray(cm.data.comments) ? cm.data.comments : [];
         state.posts = sortPosts(p.data.posts || []);
         state.content = { ...DEFAULT_CONTENT, ...c.data };
         state.updates = Array.isArray(u.data.updates) ? u.data.updates : [];
@@ -471,21 +474,53 @@
             $('#del-post').onclick = () => deletePost(p.slug, p.title).then(ok => { if (ok) location.href = 'index.html'; });
         }
         showPostViews(p.slug);
-        if (state.content.commentsEnabled && !p.draft) {
-            const box = document.createElement('section');
-            box.className = 'comments';
-            box.innerHTML = '<h2>Comments</h2>';
-            $('#main article').appendChild(box);
-            const sc = document.createElement('script');
-            sc.src = 'https://utteranc.es/client.js';
-            sc.async = true; sc.crossOrigin = 'anonymous';
-            sc.setAttribute('repo', `${REPO.owner}/${REPO.repo}`);
-            sc.setAttribute('issue-term', 'post: ' + p.slug);
-            sc.setAttribute('label', 'comment');
-            sc.setAttribute('theme', document.documentElement.getAttribute('data-theme') === 'light' ? 'github-light' : 'github-dark');
-            box.appendChild(sc);
-        }
+        if (state.content.commentsEnabled && !p.draft) renderComments(p);
         if (isAdmin()) enableHighlightLinks(p.slug);   // admin-only tool
+    }
+
+    /* ---------- comments: anyone can write one (no login); it reaches you by email and shows once you approve it ---------- */
+    function renderComments(p) {
+        let box = $('#comments');
+        if (!box) { box = document.createElement('section'); box.id = 'comments'; box.className = 'comments'; $('#main article').appendChild(box); }
+        const list = state.comments.filter(c => c.slug === p.slug).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+        box.innerHTML = `<h2>Comments${list.length ? ` (${list.length})` : ''}</h2>
+            ${list.map(c => `<div class="comment"><b>${esc(c.name || 'Anonymous')}</b> <small>${esc(fmtDate(c.date))}</small>
+                ${isAdmin() ? `<button class="small danger" data-cdel="${esc(c.id)}" type="button">Delete</button>` : ''}
+                <p>${esc(c.text).replace(/\n/g, '<br>')}</p></div>`).join('') || '<p class="muted">No comments yet.</p>'}
+            <form class="site-form" data-formspree="${FORMSPREE}">
+                <label>Name (optional)<input name="name" maxlength="60"></label>
+                <label>Leave a comment<textarea name="message" rows="4" required maxlength="1500"></textarea></label>
+                <input type="text" name="_gotcha" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+                <input type="hidden" name="_subject" value="Comment on: ${esc(p.title)} [${esc(p.slug)}]">
+                <input type="hidden" name="post" value="${esc(p.slug)}">
+                <button class="btn primary" type="submit">Send comment</button>
+                <p class="form-status" role="status"></p>
+                <p class="hint">No account needed. Comments are checked before they appear.</p>
+            </form>
+            ${isAdmin() ? '<button id="c-add" type="button">+ Publish a comment (from an email, or your own reply)</button>' : ''}`;
+        if (!isAdmin()) return;
+        $('#c-add', box).onclick = () => {
+            const m = modal('Publish a comment', `<label>Name<input id="c-name" placeholder="Anonymous"></label>
+                <label>Comment<textarea id="c-text" rows="5"></textarea></label>
+                <div class="actions"><button class="primary" id="c-save" type="button">Publish</button><button data-close type="button">Cancel</button></div><p class="form-status" id="c-st"></p>`);
+            $('#c-save', m.el).onclick = async () => {
+                const text = $('#c-text', m.el).value.trim();
+                if (!text) { $('#c-st', m.el).textContent = 'Write the comment first.'; return; }
+                const c = { id: randId() + randId(), slug: p.slug, name: $('#c-name', m.el).value.trim(), text, date: todayISO() };
+                $('#c-st', m.el).textContent = 'Saving to GitHub…';
+                try {
+                    const d = await mutate('comments.json', x => { x.comments = x.comments || []; x.comments.push(c); }, `Admin: publish comment on "${p.title}"`, { comments: [] });
+                    state.comments = d.comments; m.close(); renderComments(p); toast(SAVED_MSG);
+                } catch (e) { $('#c-st', m.el).textContent = e.message; }
+            };
+        };
+        $$('[data-cdel]', box).forEach(b => b.onclick = async () => {
+            if (!confirm('Delete this comment?')) return;
+            try {
+                const d = await mutate('comments.json', x => { x.comments = (x.comments || []).filter(c => c.id !== b.dataset.cdel); }, 'Admin: delete comment', { comments: [] });
+                state.comments = d.comments; renderComments(p); toast('Deleted. ' + SAVED_MSG);
+            } catch (e) { toast(e.message, true); }
+        });
     }
     // select text in a post -> "Copy link to highlight" (a link that opens the post with that passage highlighted)
     function enableHighlightLinks(slug) {
@@ -616,7 +651,7 @@
             </div>
             <p class="hint"><b>About back-dating:</b> a static site keeps no visitor log, so past visits can't be recovered. If you know an older number (e.g. all-time views from your old WordPress stats), type it above and it is added to the total.</p>
             <label class="check"><input type="checkbox" id="vs-public" ${c.showViewsPublic ? 'checked' : ''}> Show view counts to everyone (footer total + views on each post). Off = only you see them.</label>
-            <label class="check"><input type="checkbox" id="vs-comments" ${c.commentsEnabled ? 'checked' : ''}> Allow comments on posts (visitors sign in with GitHub). One-off setup: install the <a href="https://github.com/apps/utterances" target="_blank" rel="noopener noreferrer">utterances app</a> on the ${REPO.repo} repo and make sure Issues are turned on in the repo settings.</label>
+            <label class="check"><input type="checkbox" id="vs-comments" ${c.commentsEnabled ? 'checked' : ''}> Allow comments on posts. No login needed: each comment is emailed to you (through your contact form service) and appears only after you publish it from the post page.</label>
             <div class="actions"><button class="primary" id="vs-save" type="button">Save</button><button data-close type="button">Cancel</button></div>
             <p class="form-status" id="vs-status"></p>`);
         $('#vs-save', m.el).onclick = async () => {
