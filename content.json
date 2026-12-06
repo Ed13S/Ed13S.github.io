@@ -10,6 +10,6 @@
   "goatcounter": "ed13s",
   "countingSince": "2026-12-06",
   "visitsBefore": 0,
-  "showViewsPublic": true,
+  "showViewsPublic": false,
   "commentsEnabled": true
 }
