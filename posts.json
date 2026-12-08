@@ -80,7 +80,7 @@
         "Projects",
         "Retirements"
       ],
-      "body": "<p>Hello everyone,</p>\n<p>On 22 December at 3:00 pm, I will be decommisioning my old service,&nbsp;nspire-web, which was designed to write <code>.tns</code> files to Ti-𝓃spire CAS Calculators, as&nbsp;nspire-web was only intermittently functional and has since been superseded by my newer project, CAS-OS. The service can still be accessed until this date via&nbsp;<a href=\"https://ed13s.github.io/nspire-web/\" target=\"_blank\" rel=\"noopener noreferrer\">this link</a>.<br><br>Yours,<br>Eddie</p>"
+      "body": "<p>Hello everyone,</p><p>On 22 December at 3:00 pm, I will be decommissioning my old service,&nbsp;nspire-web, which was designed to write <code>.tns</code> files to Ti-𝓃spire CAS Calculators, as&nbsp;nspire-web was only intermittently functional and has since been superseded by my newer project, CAS-OS. The service can still be accessed until this date via&nbsp;<a href=\"https://ed13s.github.io/nspire-web/\" target=\"_blank\" rel=\"noopener noreferrer\">this link</a>. The updates tab has also seen updated <a href=\"updates.html\">here</a>.<br><br>Yours,<br>Eddie</p>"
     }
   ]
 }
