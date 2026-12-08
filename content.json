@@ -11,5 +11,6 @@
   "countingSince": "2026-12-06",
   "visitsBefore": 0,
   "showViewsPublic": false,
-  "commentsEnabled": true
+  "commentsEnabled": true,
+  "commentsApi": "https://eddie-comments.eddies1319.workers.dev"
 }
