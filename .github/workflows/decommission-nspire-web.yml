@@ -1,0 +1,33 @@
+# Makes Ed13S/nspire-web private at the time of the "Decommissioning nspire-web" event on the Updates page.
+# Change the date there (admin -> Updates) and this follows it. Checks every 15 minutes; does nothing until the time has passed.
+name: Decommission nspire-web
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+env:
+  EVENT_ID: x2xktq3h379v
+  TARGET_REPO: Ed13S/nspire-web
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make the repo private once the time has passed
+        env:
+          TOKEN: ${{ secrets.DECOMMISSION_TOKEN }}
+        run: |
+          when=$(jq -r --arg id "$EVENT_ID" '.updates[] | select(.id==$id) | .date' updates.json)
+          if [ -z "$when" ]; then echo "Event not found in updates.json, nothing to do."; exit 0; fi
+          now=$(date -u +%s); target=$(date -u -d "$when" +%s)
+          echo "Target: $when"
+          if [ "$now" -lt "$target" ]; then echo "Not time yet."; exit 0; fi
+          if [ -z "$TOKEN" ]; then echo "::error::Secret DECOMMISSION_TOKEN is missing."; exit 1; fi
+          priv=$(curl -s -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$TARGET_REPO" | jq -r '.private')
+          if [ "$priv" = "true" ]; then echo "Already private."; exit 0; fi
+          code=$(curl -s -o out.json -w '%{http_code}' -X PATCH -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$TARGET_REPO" -d '{"private":true}')
+          cat out.json; echo
+          [ "$code" = "200" ] && echo "Done: $TARGET_REPO is now private." || { echo "::error::GitHub answered $code"; exit 1; }
