@@ -31,7 +31,8 @@
         countingSince: '',
         visitsBefore: 0,        // optional number of visits from before counting started
         showViewsPublic: false,
-        commentsEnabled: false   // comments on posts (no login; you approve them)
+        commentsEnabled: false,  // comments on posts
+        commentsApi: ''          // address of the comments worker (lets anyone comment without logging in)
     };
 
     const state = { posts: [], updates: [], comments: [], content: { ...DEFAULT_CONTENT }, loadError: null };
@@ -143,7 +144,11 @@
         return age;
     }
     const tokens = t => String(t ?? '').replace(/\{age\}/g, ageNow());
+    // YouTube: posts store <div class="video-embed" data-yt="ID"></div>; the player is only built here, never stored
+    const ytId = u => { const m = String(u || '').trim().match(/^https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:[^#\s]*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/|youtube-nocookie\.com\/embed\/)([\w-]{11})(?![\w-])/i); return m ? m[1] : ''; };
+    const ytPlayer = id => `<div class="video-wrap"><iframe src="https://www.youtube-nocookie.com/embed/${id}" title="YouTube video" loading="lazy" allow="accelerometer; encrypted-media; picture-in-picture; fullscreen" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`;
     const render = html => sanitize(tokens(html))
+        .replace(/<div[^>]*data-yt="([\w-]{11})"[^>]*>\s*<\/div>/g, (_, id) => ytPlayer(id))
         .replace(/\[feedback-form\]/g, formHTML('feedback'))
         .replace(/\[contact-form\]/g, formHTML('contact'));
 
@@ -479,36 +484,74 @@
     }
 
     /* ---------- comments: anyone can write one (no login); it reaches you by email and shows once you approve it ---------- */
+    // comment text -> safe html: YouTube links become players, picture links become pictures, other links stay links
+    function commentHTML(text) {
+        return esc(text).replace(/https?:\/\/[^\s<]+/g, raw => {
+            const url = raw.replace(/&amp;/g, '&');
+            const id = ytId(url);
+            if (id) return ytPlayer(id);
+            if (/\.(png|jpe?g|gif|webp|avif)(\?[^\s]*)?$/i.test(url) || /^https?:\/\/i\.ibb\.co\//i.test(url) || /^images\//.test(url)) return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer"><img class="comment-img" src="${esc(url)}" alt="picture in comment" loading="lazy"></a>`;
+            return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${raw}</a>`;
+        }).replace(/\n/g, '<br>');
+    }
     function renderComments(p) {
         let box = $('#comments');
         if (!box) { box = document.createElement('section'); box.id = 'comments'; box.className = 'comments'; $('#main article').appendChild(box); }
+        const api = String(state.content.commentsApi || '').trim();
         const list = state.comments.filter(c => c.slug === p.slug).sort((a, b) => String(a.date).localeCompare(String(b.date)));
         box.innerHTML = `<h2>Comments${list.length ? ` (${list.length})` : ''}</h2>
             ${list.map(c => `<div class="comment"><b>${esc(c.name || 'Anonymous')}</b> <small>${esc(fmtDate(c.date))}</small>
                 ${isAdmin() ? `<button class="small danger" data-cdel="${esc(c.id)}" type="button">Delete</button>` : ''}
-                <p>${esc(c.text).replace(/\n/g, '<br>')}</p></div>`).join('') || '<p class="muted">No comments yet.</p>'}
-            <form class="site-form" data-formspree="${FORMSPREE}">
+                <p>${commentHTML(c.text)}</p>${c.photo && /^images\/[\w.-]+$/.test(c.photo) ? `<a href="${esc(c.photo)}" target="_blank"><img class="comment-img" src="${esc(c.photo)}" alt="photo in comment" loading="lazy"></a>` : ''}</div>`).join('') || '<p class="muted">No comments yet.</p>'}
+            <form class="site-form" id="c-form" ${api ? '' : `data-formspree="${FORMSPREE}"`}>
                 <label>Name (optional)<input name="name" maxlength="60"></label>
-                <label>Leave a comment<textarea name="message" rows="4" required maxlength="1500"></textarea></label>
-                <input type="text" name="_gotcha" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+                <label>Leave a comment<textarea name="${api ? 'text' : 'message'}" rows="4" required maxlength="1500"></textarea></label>
+                <input type="text" name="${api ? 'website' : '_gotcha'}" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
                 <input type="hidden" name="_subject" value="Comment on: ${esc(p.title)} [${esc(p.slug)}]">
                 <input type="hidden" name="post" value="${esc(p.slug)}">
-                <button class="btn primary" type="submit">Send comment</button>
+                <button class="btn primary" type="submit">${api ? 'Post comment' : 'Send comment'}</button>
                 <p class="form-status" role="status"></p>
-                <p class="hint">No account needed. Comments are checked before they appear.</p>
+                <p class="hint">${api ? '' : 'Your comment is sent privately to Eddie. '}To include a photo or video, paste its web address (a picture link or a YouTube link) in the comment and it will be shown.</p>
             </form>
             ${isAdmin() ? '<button id="c-add" type="button">+ Publish a comment (from an email, or your own reply)</button>' : ''}`;
+        if (api) {
+            const f = $('#c-form', box);
+            f.onsubmit = async e => {
+                e.preventDefault();
+                const st = $('.form-status', f), btn = $('button[type=submit]', f), fd = new FormData(f);
+                btn.disabled = true; st.textContent = 'Posting…';
+                try {
+                    const r = await fetch(api, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ slug: p.slug, name: fd.get('name'), text: fd.get('text'), website: fd.get('website') }) });
+                    const j = await r.json().catch(() => ({}));
+                    if (!r.ok || j.error) throw new Error(j.error || 'bad status');
+                    if (j.comment) state.comments.push(j.comment);
+                    renderComments(p);
+                    toast('Comment posted. It may take a minute to show for other people.');
+                } catch (err) { st.textContent = err.message && err.message !== 'bad status' ? err.message : 'Something went wrong. Please try again.'; btn.disabled = false; }
+            };
+        }
         if (!isAdmin()) return;
         $('#c-add', box).onclick = () => {
             const m = modal('Publish a comment', `<label>Name<input id="c-name" placeholder="Anonymous"></label>
                 <label>Comment<textarea id="c-text" rows="5"></textarea></label>
+                <label>Attach a photo<input type="file" id="c-file" accept="image/*"></label>
+                <p class="hint">A YouTube link or picture link written in the comment is shown as a player or picture.</p>
                 <div class="actions"><button class="primary" id="c-save" type="button">Publish</button><button data-close type="button">Cancel</button></div><p class="form-status" id="c-st"></p>`);
             $('#c-save', m.el).onclick = async () => {
                 const text = $('#c-text', m.el).value.trim();
-                if (!text) { $('#c-st', m.el).textContent = 'Write the comment first.'; return; }
+                if (!text && !$('#c-file', m.el).files[0]) { $('#c-st', m.el).textContent = 'Write a comment or attach a photo first.'; return; }
                 const c = { id: randId() + randId(), slug: p.slug, name: $('#c-name', m.el).value.trim(), text, date: todayISO() };
                 $('#c-st', m.el).textContent = 'Saving to GitHub…';
                 try {
+                    const f = $('#c-file', m.el).files[0];
+                    if (f) {
+                        $('#c-st', m.el).textContent = 'Uploading photo…';
+                        const { blob, ext } = await shrinkImage(f);
+                        const name = `images/${Date.now().toString(36)}-${randId()}.${ext}`;
+                        await gh(`/contents/${name}`, { method: 'PUT', body: JSON.stringify({ message: 'Admin: upload comment photo', content: await blobToB64(blob), branch: REPO.branch }) });
+                        c.photo = name;
+                    }
                     const d = await mutate('comments.json', x => { x.comments = x.comments || []; x.comments.push(c); }, `Admin: publish comment on "${p.title}"`, { comments: [] });
                     state.comments = d.comments; m.close(); renderComments(p); toast(SAVED_MSG);
                 } catch (e) { $('#c-st', m.el).textContent = e.message; }
@@ -651,7 +694,8 @@
             </div>
             <p class="hint"><b>About back-dating:</b> a static site keeps no visitor log, so past visits can't be recovered. If you know an older number (e.g. all-time views from your old WordPress stats), type it above and it is added to the total.</p>
             <label class="check"><input type="checkbox" id="vs-public" ${c.showViewsPublic ? 'checked' : ''}> Show view counts to everyone (footer total + views on each post). Off = only you see them.</label>
-            <label class="check"><input type="checkbox" id="vs-comments" ${c.commentsEnabled ? 'checked' : ''}> Allow comments on posts. No login needed: each comment is emailed to you (through your contact form service) and appears only after you publish it from the post page.</label>
+            <label class="check"><input type="checkbox" id="vs-comments" ${c.commentsEnabled ? 'checked' : ''}> Allow comments on posts.</label>
+            <label>Comments server address (so anyone can comment without logging in; see worker/README.md)<input id="vs-capi" value="${esc(c.commentsApi || '')}" placeholder="https://comments.yourname.workers.dev"></label>
             <div class="actions"><button class="primary" id="vs-save" type="button">Save</button><button data-close type="button">Cancel</button></div>
             <p class="form-status" id="vs-status"></p>`);
         $('#vs-save', m.el).onclick = async () => {
@@ -660,7 +704,8 @@
                 countingSince: $('#vs-since', m.el).value,
                 visitsBefore: Math.max(0, parseInt($('#vs-before', m.el).value, 10) || 0),
                 showViewsPublic: $('#vs-public', m.el).checked,
-                commentsEnabled: $('#vs-comments', m.el).checked
+                commentsEnabled: $('#vs-comments', m.el).checked,
+                commentsApi: $('#vs-capi', m.el).value.trim().replace(/\/+$/, '')
             };
             const st = $('#vs-status', m.el); st.textContent = 'Saving to GitHub…';
             try {
@@ -938,7 +983,7 @@
             p.appendChild(n);
         });
         [...out.children].forEach(el => {
-            if (el.tagName === 'DIV' && !el.querySelector('p,div,ul,ol,h1,h2,h3,h4,h5,h6,blockquote,table,form')) {
+            if (el.tagName === 'DIV' && !el.hasAttribute('data-yt') && !el.querySelector('p,div,ul,ol,h1,h2,h3,h4,h5,h6,blockquote,table,form')) {
                 const q = document.createElement('p');
                 q.innerHTML = el.innerHTML;
                 if (el.getAttribute('style')) q.setAttribute('style', el.getAttribute('style'));
@@ -1077,6 +1122,7 @@
                     <button type="button" class="small" data-act="link" title="Add or edit a link (Ctrl+K)">🔗 Link</button>
                     <button type="button" class="small" data-act="unlink" title="Remove the link">Unlink</button>
                     <button type="button" class="small" data-act="image" title="Add a picture from a web address">🖼 Picture</button>
+                    <button type="button" class="small" data-act="video" title="Embed a YouTube video">▶ Video</button>
                     <button type="button" class="small" data-act="ai" title="Let AI write or rewrite text">✨ AI write</button>
                 </span>
                 <span class="rte-group">
@@ -1283,6 +1329,27 @@
             $('.im-url', panel).focus();
         }
 
+        /* ---- YouTube dialog ---- */
+        const videoHTML = id => `<div class="video-embed" data-yt="${id}"></div><p><br></p>`;
+        function openVideoPanel() {
+            saveRange(); restoreRange(); saveRange();
+            panel.hidden = false;
+            panel.innerHTML = `<strong>Embed a YouTube video</strong>
+                <label>YouTube link<input class="vd-url" placeholder="https://www.youtube.com/watch?v=…" inputmode="url" autocomplete="off"></label>
+                <p class="hint">Upload the video to YouTube first (choose <b>Unlisted</b> if you don't want it searchable), then paste its link here.</p>
+                <div class="actions"><button type="button" class="primary" data-vd="apply">Embed video</button><button type="button" data-vd="cancel">Cancel</button></div>
+                <p class="form-status" role="alert"></p>`;
+            $('[data-vd="cancel"]', panel).onclick = closePanel;
+            const apply = () => {
+                const id = ytId($('.vd-url', panel).value);
+                if (!id) { $('.form-status', panel).textContent = 'That doesn\'t look like a YouTube link. Copy the address from the video\'s page or its Share button.'; return; }
+                closePanel(); insertHTMLAtCaret(videoHTML(id));
+            };
+            $('[data-vd="apply"]', panel).onclick = apply;
+            panel.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); apply(); } else if (e.key === 'Escape') { e.stopPropagation(); closePanel(); } };
+            $('.vd-url', panel).focus();
+        }
+
         /* ---- AI write dialog ---- */
         let aiAbort = null;
         function openAIPanel() {
@@ -1429,6 +1496,7 @@
         $('[data-act="link"]', el).onclick = openLinkPanel;
         $('[data-act="unlink"]', el).onclick = unlink;
         $('[data-act="image"]', el).onclick = openImagePanel;
+        $('[data-act="video"]', el).onclick = openVideoPanel;
         $('[data-act="ai"]', el).onclick = openAIPanel;
         $('[data-act="clear"]', el).onclick = () => { run('removeFormat'); setBlock('p'); };
         $('.rte-style', el).onchange = e => setBlock(e.target.value);
@@ -1448,6 +1516,7 @@
             const html = cd.getData('text/html'), text = cd.getData('text/plain');
             const files = [...(cd.files || [])].filter(f => /^image\//.test(f.type));
             if (files.length) { e.preventDefault(); addImageFiles(files); return; }   // screenshot paste
+            if (!html && ytId(text) && text.trim().split(/\s/).length === 1) { e.preventDefault(); insertHTMLAtCaret(videoHTML(ytId(text))); return; }  // a lone YouTube link becomes a player
             e.preventDefault();
             if (html) {
                 const t = document.createElement('template');
