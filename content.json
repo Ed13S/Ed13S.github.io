@@ -9,8 +9,8 @@
   "footer": "© Eddie Singh",
   "goatcounter": "ed13s",
   "countingSince": "2026-12-06",
-  "visitsBefore": 0,
-  "showViewsPublic": false,
+  "visitsBefore": 950,
+  "showViewsPublic": true,
   "commentsEnabled": true,
   "commentsApi": "https://eddie-comments.eddies1319.workers.dev"
 }
