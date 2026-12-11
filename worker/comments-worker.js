@@ -17,7 +17,9 @@ export default {
     const slug = String(b.slug || '');
     const text = String(b.text || '').trim().slice(0, 1500);
     const name = String(b.name || '').trim().slice(0, 60);
+    const parentIn = String(b.parent || '');
     if (!/^[\w-]{1,120}$/.test(slug) || !text) return reply({ error: 'Write a comment first.' }, 400);
+    if (parentIn && !/^[\w-]{1,40}$/.test(parentIn)) return reply({ error: 'Bad request' }, 400);
 
     const api = `https://api.github.com/repos/${env.REPO}/contents/comments.json`;
     const H = { Authorization: `Bearer ${env.GITHUB_TOKEN}`, 'User-Agent': 'comments-worker', Accept: 'application/vnd.github+json' };
@@ -33,7 +35,14 @@ export default {
       if (data.comments.length >= 2000) return reply({ error: 'Comments are full.' }, 429);
       const dupe = data.comments.slice(-20).some(c => c.slug === slug && c.text === text);
       if (dupe) return reply({ ok: true });
-      const comment = { id: crypto.randomUUID().slice(0, 8), slug, name, text, date: new Date().toISOString().slice(0, 10) };
+      // replies hang off the top-level comment (a reply to a reply goes to the same thread)
+      let parent = '';
+      if (parentIn) {
+        const pc = data.comments.find(c => c.id === parentIn && c.slug === slug);
+        if (!pc) return reply({ error: 'That comment no longer exists.' }, 400);
+        parent = pc.parent || pc.id;
+      }
+      const comment = { id: crypto.randomUUID().slice(0, 8), slug, name, text, date: new Date().toISOString().slice(0, 10), ...(parent ? { parent } : {}) };
       data.comments.push(comment);
       const put = await fetch(api, { method: 'PUT', headers: { ...H, 'Content-Type': 'application/json' },
         body: JSON.stringify({ message: `Comment on ${slug}`, content: enc(JSON.stringify(data, null, 2) + '\n'), branch: 'main', ...(sha ? { sha } : {}) }) });

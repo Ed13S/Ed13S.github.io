@@ -494,40 +494,61 @@
             return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${raw}</a>`;
         }).replace(/\n/g, '<br>');
     }
-    function renderComments(p) {
+    function renderComments(p, replyTo = null) {
         let box = $('#comments');
         if (!box) { box = document.createElement('section'); box.id = 'comments'; box.className = 'comments'; $('#main article').appendChild(box); }
         const api = String(state.content.commentsApi || '').trim();
-        const list = state.comments.filter(c => c.slug === p.slug).sort((a, b) => String(a.date).localeCompare(String(b.date)));
-        box.innerHTML = `<h2>Comments${list.length ? ` (${list.length})` : ''}</h2>
-            ${list.map(c => `<div class="comment"><b>${esc(c.name || 'Anonymous')}</b> <small>${esc(fmtDate(c.date))}</small>
-                ${isAdmin() ? `<button class="small danger" data-cdel="${esc(c.id)}" type="button">Delete</button>` : ''}
-                <p>${commentHTML(c.text)}</p>${c.photo && /^images\/[\w.-]+$/.test(c.photo) ? `<a href="${esc(c.photo)}" target="_blank"><img class="comment-img" src="${esc(c.photo)}" alt="photo in comment" loading="lazy"></a>` : ''}</div>`).join('') || '<p class="muted">No comments yet.</p>'}
-            <form class="site-form" id="c-form" ${api ? '' : `data-formspree="${FORMSPREE}"`}>
-                <label>Name (optional)<input name="name" maxlength="60"></label>
-                <label>Leave a comment<textarea name="${api ? 'text' : 'message'}" rows="4" required maxlength="1500"></textarea></label>
-                <input type="text" name="${api ? 'website' : '_gotcha'}" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
-                <input type="hidden" name="_subject" value="Comment on: ${esc(p.title)} [${esc(p.slug)}]">
+        const all = state.comments.filter(c => c.slug === p.slug).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+        const ids = new Set(all.map(c => c.id));
+        const tops = all.filter(c => !c.parent || !ids.has(c.parent));
+        const kids = id => all.filter(c => c.parent === id);
+        const form = () => `<form class="site-form" id="c-form" ${api || isAdmin() ? '' : `data-formspree="${FORMSPREE}"`}>
+                <label>Name${isAdmin() ? '' : ' (optional)'}<input name="name" maxlength="60" value="${isAdmin() ? 'Eddie' : ''}"></label>
+                <label>${replyTo ? 'Your reply' : 'Leave a comment'}<textarea name="${api || isAdmin() ? 'text' : 'message'}" rows="${replyTo ? 3 : 4}" required maxlength="1500"></textarea></label>
+                <input type="text" name="${api || isAdmin() ? 'website' : '_gotcha'}" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+                <input type="hidden" name="_subject" value="${replyTo ? 'Reply' : 'Comment'} on: ${esc(p.title)} [${esc(p.slug)}]">
                 <input type="hidden" name="post" value="${esc(p.slug)}">
-                <button class="btn primary" type="submit">${api ? 'Post comment' : 'Send comment'}</button>
+                <button class="btn primary" type="submit">${replyTo ? 'Post reply' : api || isAdmin() ? 'Post comment' : 'Send comment'}</button>
+                ${replyTo ? '<button class="btn" type="button" id="c-cancel">Cancel</button>' : ''}
                 <p class="form-status" role="status"></p>
-                <p class="hint">${api ? '' : 'Your comment is sent privately to Eddie. '}To include a photo or video, paste its web address (a picture link or a YouTube link) in the comment and it will be shown.</p>
-            </form>
-            ${isAdmin() ? '<button id="c-add" type="button">+ Publish a comment (from an email, or your own reply)</button>' : ''}`;
-        if (api) {
-            const f = $('#c-form', box);
+                <p class="hint">${api || isAdmin() ? '' : 'Your comment is sent privately to Eddie. '}To include a photo or video, paste its web address (a picture link or a YouTube link) and it will be shown.</p>
+            </form>`;
+        const one = (c, root) => `<div class="comment${c.parent ? ' reply' : ''}" id="c-${esc(c.id)}"><b>${esc(c.name || 'Anonymous')}</b>${c.author ? ' <span class="badge-author">Author</span>' : ''} <small>${esc(fmtDate(c.date))}</small>
+                ${api || isAdmin() ? `<button class="small" data-creply="${esc(root.id)}" data-cwho="${esc(c.name || 'Anonymous')}" type="button">Reply</button>` : ''}
+                ${isAdmin() ? `<button class="small danger" data-cdel="${esc(c.id)}" type="button">Delete</button>` : ''}
+                <p>${commentHTML(c.text)}</p>${c.photo && /^images\/[\w.-]+$/.test(c.photo) ? `<a href="${esc(c.photo)}" target="_blank"><img class="comment-img" src="${esc(c.photo)}" alt="photo in comment" loading="lazy"></a>` : ''}</div>`;
+        const thread = c => `<div class="thread">${one(c, c)}${kids(c.id).map(k => one(k, c)).join('')}${replyTo && replyTo.id === c.id ? `<div class="reply-form">${form()}</div>` : ''}</div>`;
+        box.innerHTML = `<h2>Comments${all.length ? ` (${all.length})` : ''}</h2>
+            ${tops.map(thread).join('') || '<p class="muted">No comments yet.</p>'}
+            ${replyTo ? '' : form()}
+            ${isAdmin() ? '<button id="c-add" type="button">+ Publish a comment (from an email)</button>' : ''}`;
+        $$('[data-creply]', box).forEach(b => b.onclick = () => {
+            renderComments(p, { id: b.dataset.creply, who: b.dataset.cwho });
+            const ta = $('#c-form textarea', box);
+            if (ta) { ta.value = '@' + b.dataset.cwho + ' '; ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); ta.scrollIntoView({ block: 'center' }); }
+        });
+        const cancel = $('#c-cancel', box); if (cancel) cancel.onclick = () => renderComments(p);
+        const f = $('#c-form', box);
+        if (f && (api || isAdmin())) {
             f.onsubmit = async e => {
                 e.preventDefault();
                 const st = $('.form-status', f), btn = $('button[type=submit]', f), fd = new FormData(f);
+                const text = String(fd.get('text') || '').trim();
+                if (!text) { st.textContent = 'Write a comment first.'; return; }
                 btn.disabled = true; st.textContent = 'Posting…';
+                const base = { slug: p.slug, name: String(fd.get('name') || '').trim().slice(0, 60), text, ...(replyTo ? { parent: replyTo.id } : {}) };
                 try {
-                    const r = await fetch(api, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ slug: p.slug, name: fd.get('name'), text: fd.get('text'), website: fd.get('website') }) });
+                    if (isAdmin()) {                    // your own comments/replies are saved straight to the repo and marked "Author"
+                        const c = { id: randId() + randId(), ...base, date: todayISO(), author: true };
+                        const d = await mutate('comments.json', x => { x.comments = x.comments || []; x.comments.push(c); }, `Admin: ${replyTo ? 'reply' : 'comment'} on "${p.title}"`, { comments: [] });
+                        state.comments = d.comments; renderComments(p); toast(SAVED_MSG); return;
+                    }
+                    const r = await fetch(api, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...base, website: fd.get('website') }) });
                     const j = await r.json().catch(() => ({}));
                     if (!r.ok || j.error) throw new Error(j.error || 'bad status');
-                    if (j.comment) state.comments.push(j.comment);
+                    if (j.comment) state.comments.push({ ...j.comment, ...(replyTo ? { parent: replyTo.id } : {}) });
                     renderComments(p);
-                    toast('Comment posted. It may take a minute to show for other people.');
+                    toast('Posted. It may take a minute to show for other people.');
                 } catch (err) { st.textContent = err.message && err.message !== 'bad status' ? err.message : 'Something went wrong. Please try again.'; btn.disabled = false; }
             };
         }
@@ -558,9 +579,9 @@
             };
         };
         $$('[data-cdel]', box).forEach(b => b.onclick = async () => {
-            if (!confirm('Delete this comment?')) return;
+            if (!confirm('Delete this comment (and any replies to it)?')) return;
             try {
-                const d = await mutate('comments.json', x => { x.comments = (x.comments || []).filter(c => c.id !== b.dataset.cdel); }, 'Admin: delete comment', { comments: [] });
+                const d = await mutate('comments.json', x => { x.comments = (x.comments || []).filter(c => c.id !== b.dataset.cdel && c.parent !== b.dataset.cdel); }, 'Admin: delete comment', { comments: [] });
                 state.comments = d.comments; renderComments(p); toast('Deleted. ' + SAVED_MSG);
             } catch (e) { toast(e.message, true); }
         });
