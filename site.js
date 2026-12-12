@@ -375,15 +375,49 @@
             <div class="post-category">${chips(p)}</div></article></div>`;
     }
 
+    const FEATURED_PROJECTS = [
+        ['MakeSpec', 'https://github.com/Ed13S/MakeSpec'],
+        ['WireFrame', 'https://github.com/Ed13S/WireFrame'],
+        ['Parts Generator', 'https://github.com/Ed13S/Parts-Generator'],
+        ['Enclosure Generator', 'https://github.com/Ed13S/Enclosure-Generator'],
+        ['CAS-OS', 'https://github.com/Ed13S/cas-os'],
+        ['OTP Station', 'https://github.com/Ed13S/OTP-Super-Secure-Secret-Messaging']
+    ];
+
+    function featuredProjectsInnerHTML() {
+        return `<h2 id="featured-projects-heading" class="project-launch-label">// PROJECTS</h2>
+            <nav class="project-launch-grid" aria-label="GitHub projects">${
+                FEATURED_PROJECTS.map(([label, href]) =>
+                    `<a class="btn project-btn" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`
+                ).join('')
+            }</nav>`;
+    }
+
+    function ensureFeaturedProjects() {
+        let el = $('#featured-projects');
+        if (el && el.closest('#main')) document.body.appendChild(el);
+        if (!el) {
+            el = document.createElement('section');
+            el.id = 'featured-projects';
+            el.setAttribute('aria-labelledby', 'featured-projects-heading');
+            el.innerHTML = featuredProjectsInnerHTML();
+        }
+        el.className = 'project-launch';
+        return el;
+    }
+
     function renderHome() {
         document.title = `${state.content.siteName} // SECURE`;
+        const featured = ensureFeaturedProjects();
         $('#main').innerHTML = `
             <div class="custom-header"><p id="typing-text" style="margin:0;min-height:1.2rem"></p></div>
+            <div id="featured-projects-slot"></div>
             <div id="deadline-banner"></div>
             <input type="text" id="post-search" placeholder="Search all posts..." aria-label="Search posts" autocomplete="off">
             <div id="admin-panel" hidden></div>
             <div id="tag-area"></div>
             <div id="posts-container"></div>`;
+        $('#featured-projects-slot').replaceWith(featured);
         drawTags();
         drawBanner();
         filterPosts('');
