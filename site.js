@@ -301,7 +301,7 @@
     const NAV = [
         ['index.html', 'Home', 'home'],
         ['about.html', 'About me', 'about'],
-        ['projects.html', 'Projects', 'projects'],
+        ['projects.html', 'All projects', 'projects'],
         ['updates.html', 'Updates', 'updates'],
         ['feedback.html', 'Feedback', 'feedback'],
         ['contact.html', 'Contact Me', 'contact']
@@ -376,17 +376,18 @@
     }
 
     const FEATURED_PROJECTS = [
-        ['MakeSpec', 'https://github.com/Ed13S/MakeSpec'],
-        ['WireFrame', 'https://github.com/Ed13S/WireFrame'],
-        ['Parts Generator', 'https://github.com/Ed13S/Parts-Generator'],
-        ['Enclosure Generator', 'https://github.com/Ed13S/Enclosure-Generator'],
-        ['CAS-OS', 'https://github.com/Ed13S/cas-os'],
-        ['OTP Station', 'https://github.com/Ed13S/OTP-Super-Secure-Secret-Messaging']
+        ['MakeSpec', 'https://ed13s.github.io/MakeSpec/'],
+        ['WireFrame', 'https://ed13s.github.io/WireFrame/'],
+        ['Parts Generator', 'https://ed13s.github.io/Parts-Generator/'],
+        ['Enclosure Generator', 'https://ed13s.github.io/Enclosure-Generator/'],
+        ['CAS-OS', 'https://ed13s.github.io/cas-os/'],
+        ['OTP Station', 'https://message-encryptor-yvo6.onrender.com/'],
+        ['ONYX', 'https://ed13s.github.io/ONYX/']
     ];
 
     function featuredProjectsInnerHTML() {
         return `<h2 id="featured-projects-heading" class="project-launch-label">// PROJECTS</h2>
-            <nav class="project-launch-grid" aria-label="GitHub projects">${
+            <nav class="project-launch-grid" aria-label="Live projects">${
                 FEATURED_PROJECTS.map(([label, href]) =>
                     `<a class="btn project-btn" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>`
                 ).join('')
@@ -652,7 +653,7 @@
 
     const PAGES = {
         about: { title: 'About me', field: 'about' },
-        projects: { title: 'Projects', field: 'projects' },
+        projects: { title: 'All projects', field: 'projects' },
         feedback: { title: 'Feedback', field: 'feedbackIntro', form: 'feedback' },
         contact: { title: 'Contact Me', field: 'contactIntro', form: 'contact' },
         updates: { title: 'Updates', custom: true }
@@ -1005,7 +1006,7 @@
 
     /* ---------- Word-style editor: "Simple editor" tab + "Code" tab ---------- */
     const pageLinks = () => [
-        ['index.html', 'Home'], ['about.html', 'About me'], ['projects.html', 'Projects'],
+        ['index.html', 'Home'], ['about.html', 'About me'], ['projects.html', 'All projects'],
         ['feedback.html', 'Feedback'], ['contact.html', 'Contact Me'], ['updates.html', 'Updates'],
         ...state.posts.map(p => ['post.html?p=' + encodeURIComponent(p.slug), 'Post: ' + p.title])
     ];
