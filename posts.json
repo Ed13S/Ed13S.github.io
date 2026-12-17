@@ -81,6 +81,20 @@
         "Retirements"
       ],
       "body": "<p>Hello everyone,</p><p>On 22 December at 3:00 pm, I will be decommissioning my old service,&nbsp;nspire-web, which was designed to write <code>.tns</code> files to Ti-𝓃spire CAS Calculators, as&nbsp;nspire-web was only intermittently functional and has since been superseded by my newer project, CAS-OS. The service can still be accessed until this date via&nbsp;<a href=\"https://ed13s.github.io/nspire-web/\" target=\"_blank\" rel=\"noopener noreferrer\">this link</a>. The updates tab has also seen updated <a href=\"updates.html\">here</a>.<br><br>Yours,<br>Eddie</p>"
+    },
+    {
+      "slug": "updates-to-app-releases-for-projects",
+      "title": "Updates to app releases for projects",
+      "date": "2026-12-17T06:33:30.272Z",
+      "categories": [
+        "Releases",
+        "apps",
+        "MakeSpec",
+        "Projects",
+        "Github",
+        "Information"
+      ],
+      "body": "<p>Hi everyone,<br>I've recently released desktop applications for the following services: <br><br></p><ul><li>MakeSpec-<a href=\"https://github.com/Ed13S/MakeSpec/releases/download/V3/MakeSpec.dmg\" target=\"_blank\" rel=\"noopener noreferrer\">DOWNLOAD</a></li><li>WireFrame-<a href=\"https://github.com/Ed13S/WireFrame/releases/download/v2.1.13/WireFrame.dmg\" target=\"_blank\" rel=\"noopener noreferrer\">DOWNLOAD</a></li><li>ONYX-<a href=\"https://github.com/Ed13S/ONYX/releases/tag/build-22\" target=\"_blank\" rel=\"noopener noreferrer\">DOWNLOAD</a></li><li>CAS-OS-<a href=\"https://github.com/Ed13S/cas-os/releases/download/v2/CAS.OS-1.0.0-universal.dmg\" target=\"_blank\" rel=\"noopener noreferrer\">DOWNLOAD</a></li></ul><p>All four apps are now available for macOS, with ONYX also available for Windows.</p><p>More updates and improvements are on the way!</p>"
     }
   ]
 }
