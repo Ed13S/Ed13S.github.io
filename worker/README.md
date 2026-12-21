@@ -12,3 +12,14 @@ It adds the comment to `comments.json` in this repo. Deleting a comment works as
 6. On the site: type `admin` in the search box → **Set up visitor counting** → paste it into **Comments server address** → tick **Allow comments on posts** → Save.
 
 The token stays inside Cloudflare. The website never contains it.
+
+## Email subscribers (optional)
+Visitors can subscribe on the home and Updates pages. You email them automatically when you save a **new post** or a **new update**
+(a tick box in the editor, ticked for new posts and off for edits). Buttondown (free for up to 100 subscribers) sends the emails,
+handles the confirmation email and the unsubscribe link.
+
+1. Sign up at https://buttondown.com and choose your newsletter name.
+2. In Buttondown go to **Settings → Programming → API** and copy your API key. Don't paste it into any chat.
+3. In your Cloudflare Worker: **Settings → Variables and Secrets → Add → Secret**, name `BUTTONDOWN_API_KEY`, paste the key, then **Deploy**.
+4. Paste the new `comments-worker.js` into the Worker (**Edit code**) and **Deploy**.
+5. On the site: log in as admin → **Set up visitor counting** → tick **Show the "email me when you post" box** → Save.

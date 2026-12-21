@@ -32,7 +32,8 @@
         visitsBefore: 0,        // optional number of visits from before counting started
         showViewsPublic: false,
         commentsEnabled: false,  // comments on posts
-        commentsApi: ''          // address of the comments worker (lets anyone comment without logging in)
+        commentsApi: '',         // address of the comments worker (lets anyone comment without logging in)
+        subscribersEnabled: false // show the "email me when you post" box (needs the worker + Buttondown)
     };
 
     const state = { posts: [], updates: [], comments: [], content: { ...DEFAULT_CONTENT }, loadError: null };
@@ -416,11 +417,13 @@
             <div id="deadline-banner"></div>
             <input type="text" id="post-search" placeholder="Search all posts..." aria-label="Search posts" autocomplete="off">
             <div id="admin-panel" hidden></div>
+            <div id="subscribe-area"></div>
             <div id="tag-area"></div>
             <div id="posts-container"></div>`;
         $('#featured-projects-slot').replaceWith(featured);
         drawTags();
         drawBanner();
+        drawSubscribe($('#subscribe-area'));
         filterPosts('');
         $('#post-search').oninput = e => {
             const val = e.target.value.toLowerCase().trim();
@@ -691,6 +694,43 @@
     }
 
 
+
+    /* ---------- email subscribers (through the worker + Buttondown) ---------- */
+    const workerUrl = () => String(state.content.commentsApi || '').trim().replace(/\/+$/, '');
+    const subsOn = () => !!(state.content.subscribersEnabled && workerUrl());
+    function drawSubscribe(box) {
+        if (!box || !subsOn()) { if (box) box.innerHTML = ''; return; }
+        box.innerHTML = `<form class="site-form subscribe-box" id="sub-form">
+            <b>📬 Get an email when I post or add an update</b>
+            <div class="sub-row"><input type="email" name="email" required placeholder="you@example.com" aria-label="Your email address" autocomplete="email">
+            <input type="text" name="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+            <button class="btn primary" type="submit">Subscribe</button></div>
+            <p class="form-status" role="status"></p>
+            <p class="hint">Only new posts and updates, no edits. You'll get a confirmation email first, and every email has an unsubscribe link.</p></form>`;
+        const f = $('#sub-form', box);
+        f.onsubmit = async e => {
+            e.preventDefault();
+            const st = $('.form-status', f), btn = $('button', f), fd = new FormData(f);
+            btn.disabled = true; st.textContent = 'Subscribing…';
+            try {
+                const r = await fetch(workerUrl() + '/subscribe', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: fd.get('email'), website: fd.get('website') }) });
+                const j = await r.json().catch(() => ({}));
+                if (!r.ok || j.error) throw new Error(j.error || 'bad');
+                f.innerHTML = '<p>✅ Almost done: check your inbox and press the confirm link. (Look in spam if it doesn\'t arrive.)</p>';
+            } catch (err) { st.textContent = err.message && err.message !== 'bad' ? err.message : 'Something went wrong. Please try again.'; btn.disabled = false; }
+        };
+    }
+    // admin only: emails every subscriber. kind = 'post' | 'update'
+    async function notifySubscribers(subject, html) {
+        try {
+            const r = await fetch(workerUrl() + '/notify', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + store.get(TOKEN_KEY) }, body: JSON.stringify({ subject, html }) });
+            const j = await r.json().catch(() => ({}));
+            if (!r.ok || j.error) throw new Error(j.error || 'bad');
+            toast('Subscribers will get the email within a few minutes.');
+        } catch (err) { toast("Saved, but the subscriber email wasn't sent: " + (err.message === 'bad' ? 'unknown error' : err.message), true); }
+    }
+    const siteBase = () => location.origin + location.pathname.replace(/[^/]*$/, '');
+
     /* ---------- visitor counting (GoatCounter) ---------- */
     const gcCode = () => String(state.content.goatcounter || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\.goatcounter\.com.*$/, '').replace(/[^a-z0-9-]/g, '');
     const virtualPath = () => PAGE === 'home' ? '/' : PAGE === 'post' ? '/post/' + (new URLSearchParams(location.search).get('p') || '') : '/' + PAGE;
@@ -751,6 +791,7 @@
             <p class="hint"><b>About back-dating:</b> a static site keeps no visitor log, so past visits can't be recovered. If you know an older number (e.g. all-time views from your old WordPress stats), type it above and it is added to the total.</p>
             <label class="check"><input type="checkbox" id="vs-public" ${c.showViewsPublic ? 'checked' : ''}> Show view counts to everyone (footer total + views on each post). Off = only you see them.</label>
             <label class="check"><input type="checkbox" id="vs-comments" ${c.commentsEnabled ? 'checked' : ''}> Allow comments on posts.</label>
+            <label class="check"><input type="checkbox" id="vs-subs" ${c.subscribersEnabled ? 'checked' : ''}> Show the "email me when you post" box (needs the Buttondown steps in worker/README.md)</label>
             <label>Comments server address (so anyone can comment without logging in; see worker/README.md)<input id="vs-capi" value="${esc(c.commentsApi || '')}" placeholder="https://comments.yourname.workers.dev"></label>
             <div class="actions"><button class="primary" id="vs-save" type="button">Save</button><button data-close type="button">Cancel</button></div>
             <p class="form-status" id="vs-status"></p>`);
@@ -761,6 +802,7 @@
                 visitsBefore: Math.max(0, parseInt($('#vs-before', m.el).value, 10) || 0),
                 showViewsPublic: $('#vs-public', m.el).checked,
                 commentsEnabled: $('#vs-comments', m.el).checked,
+                subscribersEnabled: $('#vs-subs', m.el).checked,
                 commentsApi: $('#vs-capi', m.el).value.trim().replace(/\/+$/, '')
             };
             const st = $('#vs-status', m.el); st.textContent = 'Saving to GitHub…';
@@ -919,9 +961,11 @@
             ${isAdmin() ? `<div class="post-actions"><button class="primary" id="ev-new" type="button">+ Add event / deadline</button></div>` : ''}
             <h2>Coming up</h2>
             ${up.length ? `<ul class="events">${up.map(u => eventCard(u, true)).join('')}</ul>` : '<p class="muted">Nothing scheduled right now.</p>'}
+            <div id="subscribe-area"></div>
             ${past.length ? `<h2>Past</h2><ul class="events">${past.map(u => eventCard(u, false)).join('')}</ul>` : ''}
         </section>`;
         startTicker();
+        drawSubscribe($('#subscribe-area'));
         if (isAdmin()) {
             $('#ev-new').onclick = () => openEventEditor(null);
             $$('[data-ev-edit]').forEach(b => b.onclick = () => openEventEditor(state.updates.find(u => u.id === b.dataset.evEdit)));
@@ -945,6 +989,7 @@
             <label>Note (optional)<input id="ev-note" value="${esc(e0.note)}"></label>
             <label>Link to a post (drafts work too)<select id="ev-post"><option value="">— none —</option>${state.posts.map(p => `<option value="${esc(p.slug)}" ${p.slug === e0.postSlug ? 'selected' : ''}>${p.draft ? '[draft] ' : ''}${esc(p.title)}</option>`).join('')}</select></label>
             <label>…or any web address (optional)<input id="ev-url" value="${esc(e0.url)}" placeholder="https://"></label>
+            ${subsOn() && isNew ? '<label class="check"><input type="checkbox" id="ev-notify" checked> Email subscribers about this update</label>' : ''}
             <div class="actions"><button class="primary" id="ev-save" type="button">Save</button><button data-close type="button">Cancel</button></div>
             <p class="form-status" id="ev-status"></p>`);
         $('#ev-save', m.el).onclick = async () => {
@@ -959,6 +1004,8 @@
                     if (i >= 0) x.updates[i] = next; else x.updates.push(next);
                 }, `Admin: ${isNew ? 'add' : 'edit'} event "${title}"`, { updates: [] });
                 state.updates = d.updates; m.close(); renderUpdates(); toast(SAVED_MSG);
+                const en = $('#ev-notify', m.el);
+                if (en && en.checked) notifySubscribers(`Update: ${next.title}`, `<p><b>${esc(next.title)}</b></p><p>${esc(fmtDateTime(next.date))}</p>${next.note ? `<p>${esc(next.note)}</p>` : ''}<p><a href="${esc(siteBase() + 'updates.html')}">See all updates and timers</a></p>`);
             } catch (e) { st.textContent = e.message; }
         };
     }
@@ -1629,6 +1676,7 @@
                 <label>Tags (comma separated)<input id="pe-cats" value="${esc((p.categories || []).join(', '))}" autocomplete="off"></label>
             </div>
             <div class="tag-help"><div class="hint">Tags already used (click to add or remove):</div><div id="pe-tagpick" class="tag-bar"></div><p class="hint tag-warn" id="pe-tagwarn" role="status"></p></div>
+            ${subsOn() ? `<label class="check" id="pe-notify-row"><input type="checkbox" id="pe-notify" ${isNew || p.draft ? 'checked' : ''}> Email subscribers about this post when I save (default: only for new posts, not edits)</label>` : ''}
             <label class="check"><input type="checkbox" id="pe-draft" ${p.draft ? 'checked' : ''}> Draft (hidden from visitors; only you can see it. You can still link to it from Updates)</label>
             <label>Address (post.html?p=…)<input id="pe-slug" value="${esc(p.slug)}" ${isNew ? '' : 'readonly'}></label>
             <div class="field"><div class="field-label">Post text</div><div id="pe-rich"></div></div>
@@ -1693,6 +1741,12 @@
                 state.posts = sortPosts(data.posts);
                 m.close();
                 toast(SAVED_MSG);
+                const nb = $('#pe-notify', root);
+                if (nb && nb.checked && !next.draft) {
+                    const link = `${siteBase()}post.html?p=${encodeURIComponent(next.slug)}`;
+                    const teaser = stripTags(next.body).replace(/\s+/g, ' ').trim().slice(0, 200);
+                    notifySubscribers(`New post: ${next.title}`, `<p>I just posted <b>${esc(next.title)}</b>.</p>${teaser ? `<p>${esc(teaser)}${teaser.length >= 200 ? '…' : ''}</p>` : ''}<p><a href="${esc(link)}">Read it here</a></p>`);
+                }
                 refreshView();
             } catch (e) { status.textContent = e.message; btn.disabled = false; }
         };

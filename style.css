@@ -305,3 +305,6 @@ button.chip { font: inherit; font-size: 0.72rem; cursor: pointer; box-shadow: no
 .reply-form { margin: 8px 0 0 28px; }
 .badge-author { background: var(--text-color); color: var(--bg-color); border-radius: 4px; padding: 0 6px; font-size: .65rem; letter-spacing: .05em; }
 .comment .small { margin-left: 6px; }
+.subscribe-box { border: 1px solid var(--border-color); border-radius: 8px; padding: 10px 14px; margin: 12px 0; }
+.sub-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+.sub-row input[type=email] { flex: 1 1 220px; }
