@@ -337,6 +337,7 @@
                     </nav>
                 </div></header>
                 <main id="main"></main>
+                <div id="subscribe-area"></div>
                 <footer class="site-footer">${esc(state.content.footer)}<span id="footer-views"></span></footer>
             </div>
             <button id="backToTop" type="button" aria-label="Back to top">⬆</button>
@@ -417,13 +418,11 @@
             <div id="deadline-banner"></div>
             <input type="text" id="post-search" placeholder="Search all posts..." aria-label="Search posts" autocomplete="off">
             <div id="admin-panel" hidden></div>
-            <div id="subscribe-area"></div>
             <div id="tag-area"></div>
             <div id="posts-container"></div>`;
         $('#featured-projects-slot').replaceWith(featured);
         drawTags();
         drawBanner();
-        drawSubscribe($('#subscribe-area'));
         filterPosts('');
         $('#post-search').oninput = e => {
             const val = e.target.value.toLowerCase().trim();
@@ -961,11 +960,9 @@
             ${isAdmin() ? `<div class="post-actions"><button class="primary" id="ev-new" type="button">+ Add event / deadline</button></div>` : ''}
             <h2>Coming up</h2>
             ${up.length ? `<ul class="events">${up.map(u => eventCard(u, true)).join('')}</ul>` : '<p class="muted">Nothing scheduled right now.</p>'}
-            <div id="subscribe-area"></div>
             ${past.length ? `<h2>Past</h2><ul class="events">${past.map(u => eventCard(u, false)).join('')}</ul>` : ''}
         </section>`;
         startTicker();
-        drawSubscribe($('#subscribe-area'));
         if (isAdmin()) {
             $('#ev-new').onclick = () => openEventEditor(null);
             $$('[data-ev-edit]').forEach(b => b.onclick = () => openEventEditor(state.updates.find(u => u.id === b.dataset.evEdit)));
@@ -1745,7 +1742,7 @@
                 if (nb && nb.checked && !next.draft) {
                     const link = `${siteBase()}post.html?p=${encodeURIComponent(next.slug)}`;
                     const teaser = stripTags(next.body).replace(/\s+/g, ' ').trim().slice(0, 200);
-                    notifySubscribers(`New post: ${next.title}`, `<p>I just posted <b>${esc(next.title)}</b>.</p>${teaser ? `<p>${esc(teaser)}${teaser.length >= 200 ? '…' : ''}</p>` : ''}<p><a href="${esc(link)}">Read it here</a></p>`);
+                    notifySubscribers(`New post: ${next.title}`, `<p><b>New post: ${esc(next.title)}</b></p>${teaser ? `<p>${esc(teaser)}${teaser.length >= 200 ? '…' : ''}</p>` : ''}<p><a href="${esc(link)}">Read it here</a></p>`);
                 }
                 refreshView();
             } catch (e) { status.textContent = e.message; btn.disabled = false; }
@@ -1888,6 +1885,7 @@
         if (PAGE === 'home') renderHome();
         else if (PAGE === 'post') renderPost();
         else if (PAGES[PAGE]) renderPage();
+        drawSubscribe($('#subscribe-area'));
         showFooterViews();
         if (panelOpen) { $('#post-search').value = 'admin'; $('#admin-panel').hidden = false; renderAdminPanel(); }
     }
