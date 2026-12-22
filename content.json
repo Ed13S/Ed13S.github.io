@@ -12,5 +12,6 @@
   "visitsBefore": 950,
   "showViewsPublic": true,
   "commentsEnabled": true,
-  "commentsApi": "https://eddie-comments.eddies1319.workers.dev"
+  "commentsApi": "https://eddie-comments.eddies1319.workers.dev",
+  "subscribersEnabled": true
 }
