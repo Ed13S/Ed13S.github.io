@@ -95,6 +95,17 @@
         "Information"
       ],
       "body": "<p>Hi everyone,<br>I've recently released desktop applications for the following services: <br><br></p><ul><li>MakeSpec-[<a href=\"https://github.com/Ed13S/MakeSpec/releases/download/V3/MakeSpec.dmg\" target=\"_blank\" rel=\"noopener noreferrer\">DOWNLOAD</a>]</li><li>WireFrame-[<a href=\"https://github.com/Ed13S/WireFrame/releases/download/v2.1.13/WireFrame.dmg\" target=\"_blank\" rel=\"noopener noreferrer\">DOWNLOAD</a>]</li><li>ONYX-DOWNLOAD FOR: <br>&nbsp; &nbsp; [<a href=\"https://github.com/Ed13S/ONYX/releases/download/build-22/ONYX-2.0.0-mac-arm64.dmg\" target=\"_blank\" rel=\"noopener noreferrer\">Silicon Mac(arm64)</a>]<br>&nbsp; &nbsp; [<a href=\"https://github.com/Ed13S/ONYX/releases/download/build-22/ONYX-2.0.0-mac-x64.dmg\" target=\"_blank\" rel=\"noopener noreferrer\">intel Mac (x64</a>)]<br>&nbsp; &nbsp; [<a href=\"https://github.com/Ed13S/ONYX/releases/download/build-22/ONYX-2.0.0-win-x64.exe\" target=\"_blank\" rel=\"noopener noreferrer\">Windows(x64)</a>]</li><li>CAS-OS-[<a href=\"https://github.com/Ed13S/cas-os/releases/download/v2/CAS.OS-1.0.0-universal.dmg\" target=\"_blank\" rel=\"noopener noreferrer\">DOWNLOAD</a>]</li></ul><p>All four apps are now available for macOS, with ONYX also available for Windows.</p><p>More updates and improvements are on the way!</p>"
+    },
+    {
+      "slug": "test-for-new-email-subscribing-feature",
+      "title": "Test for new email subscribing feature",
+      "date": "2026-12-22T02:12:43.624Z",
+      "categories": [
+        "Profiles",
+        "Information",
+        "CAS-OS"
+      ],
+      "body": "<p>vsadzdz d&nbsp;</p>"
     }
   ]
 }
