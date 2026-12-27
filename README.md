@@ -13,6 +13,7 @@ My main website, with my projects, posts and a contact form.
 ## My projects (the buttons on the home page)
 - [MakeSpec](https://ed13s.github.io/MakeSpec/): turn a project idea into a build spec
 - [WireFrame](https://ed13s.github.io/WireFrame/): circuit editor and simulator
+- [Part Finder](https://ed13s.github.io/Part-Finder/): find and price parts
 - [Parts Generator](https://ed13s.github.io/Parts-Generator/): Fritzing and KiCad parts
 - [Enclosure Generator](https://ed13s.github.io/Enclosure-Generator/): describe the case you need
 - [CAS-OS](https://ed13s.github.io/cas-os/): calculator in the browser
