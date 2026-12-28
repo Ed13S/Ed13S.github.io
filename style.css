@@ -308,3 +308,8 @@ button.chip { font: inherit; font-size: 0.72rem; cursor: pointer; box-shadow: no
 .subscribe-box { border: 1px solid var(--border-color); border-radius: 8px; padding: 10px 14px; margin: 12px 0; }
 .sub-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 .sub-row input[type=email] { flex: 1 1 220px; }
+.pager { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 18px 0; }
+.pg { border: 1px solid var(--border-color); border-radius: 6px; padding: 4px 12px; text-decoration: none; color: inherit; }
+a.pg:hover { background: var(--text-color); color: var(--bg-color); }
+.pg.cur { background: var(--text-color); color: var(--bg-color); }
+.pg-gap { padding: 4px 2px; }

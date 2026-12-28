@@ -437,7 +437,17 @@
         if (!store.get('alerted')) { showAlert('SECURITY PROTOCOL ENGAGED.'); store.set('alerted', 'true'); }
     }
 
-    function drawPosts(list) {
+    const PAGE_SIZE = 8;
+    function pagerHTML(page, pages) {
+        const tag = currentTag();
+        const href = n => `index.html?${tag ? `tag=${encodeURIComponent(tag)}&` : ''}page=${n}`;
+        const nums = [];
+        for (let n = 1; n <= pages; n++) if (n === 1 || n === pages || Math.abs(n - page) <= 1) nums.push(n);
+        let out = '', prev = 0;
+        nums.forEach(n => { if (n - prev > 1) out += '<span class="pg-gap">…</span>'; out += n === page ? `<span class="pg cur" aria-current="page">${n}</span>` : `<a class="pg" href="${href(n)}">${n}</a>`; prev = n; });
+        return `<nav class="pager" aria-label="Pages of posts">${page > 1 ? `<a class="pg" href="${href(page - 1)}">‹ Newer</a>` : ''}${out}${page < pages ? `<a class="pg" href="${href(page + 1)}">Older ›</a>` : ''}</nav>`;
+    }
+    function drawPosts(list, paged) {
         const box = $('#posts-container');
         if (!box) return;
         if (state.loadError) {
@@ -445,7 +455,13 @@
         } else if (!list.length) {
             box.innerHTML = '<div class="custom-header">No posts found.</div>';
         } else {
-            box.innerHTML = list.map(postCard).join('');
+            let page = 1, pages = 1, shown = list;
+            if (paged) {
+                pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
+                page = Math.min(pages, Math.max(1, parseInt(new URLSearchParams(location.search).get('page'), 10) || 1));
+                shown = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+            }
+            box.innerHTML = shown.map(postCard).join('') + (pages > 1 ? pagerHTML(page, pages) : '');
         }
     }
     function filterPosts(val) {
@@ -456,7 +472,7 @@
             const hay = p => `${p.title} ${(p.categories || []).join(' ')} ${stripTags(p.body)}`.toLowerCase();
             list = list.filter(p => hay(p).includes(val));
         }
-        drawPosts(list);
+        drawPosts(list, !val);   // while searching, show every match; otherwise page through the posts
         drawTags();
     }
     // the tag bar: every tag in use (with how many posts), click one to show only those posts
