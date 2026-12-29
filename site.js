@@ -932,7 +932,7 @@
         if (/\.(blockmap|ya?ml|sha\d*|txt|json|sig)$/i.test(name)) return null;
         if (/\.zip$/i.test(name)) return null;
         if (/\.dmg$/i.test(name)) {
-            if (/universal/i.test(name)) return ['Mac (Apple Silicon + Intel)', 'mac'];
+            if (/universal/i.test(name)) return ['universal', 'mac'];
             if (/intel|x64/i.test(name)) return ['Mac (Intel)', 'mac'];
             return ['Mac (Apple Silicon)', 'mac'];
         }
@@ -951,8 +951,12 @@
         const seen = new Set(), files = [];
         (j.assets || []).forEach(a => {
             const l = assetLabel(a.name);
-            if (!l || seen.has(l[0])) return;
-            seen.add(l[0]); files.push({ label: l[0], os: l[1], url: a.browser_download_url, size: a.size });
+            if (!l) return;
+            // a universal Mac app runs on both, so it appears under both Mac buttons
+            (l[0] === 'universal' ? ['Mac (Apple Silicon)', 'Mac (Intel)'] : [l[0]]).forEach(lab => {
+                if (seen.has(lab)) return;
+                seen.add(lab); files.push({ label: lab, os: l[1], url: a.browser_download_url, size: a.size });
+            });
         });
         const d = { tag: j.tag_name, name: j.name || j.tag_name, date: j.published_at, page: j.html_url, files };
         try { sessionStorage.setItem(key, JSON.stringify({ t: Date.now(), d })); } catch { /* ignore */ }
@@ -974,7 +978,8 @@
                 const rel = await latestRelease(a.repo);
                 if (!rel.files.length) return;
                 const mine = /Win/i.test(navigator.platform) ? 'win' : /Mac|iPhone|iPad/i.test(navigator.platform) ? 'mac' : /Linux/i.test(navigator.platform) ? 'linux' : '';
-                const files = [...rel.files].sort((x, y) => (y.os === mine) - (x.os === mine));
+                const ORDER = ['Mac (Apple Silicon)', 'Mac (Intel)', 'Windows', 'Linux (AppImage)', 'Linux (.deb)'];
+                const files = [...rel.files].sort((x, y) => ORDER.indexOf(x.label) - ORDER.indexOf(y.label));   // same order for every app
                 box.innerHTML = files.map(f => `<a class="btn-link${f.os === mine ? ' primary-dl' : ''}" href="${esc(f.url)}">⬇ ${esc(f.label)} <small>${fmtMB(f.size)}</small></a>`).join('') +
                     `<a class="btn-link ghost" href="${esc(rel.page)}" target="_blank" rel="noopener noreferrer">Release notes</a>`;
                 $(`[data-ver="${a.id}"]`).textContent = `${rel.tag} · ${fmtDate(rel.date)}`;
