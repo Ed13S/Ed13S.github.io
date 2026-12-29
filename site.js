@@ -303,6 +303,7 @@
         ['index.html', 'Home', 'home'],
         ['about.html', 'About me', 'about'],
         ['projects.html', 'All projects', 'projects'],
+        ['downloads.html', 'Downloads', 'downloads'],
         ['updates.html', 'Updates', 'updates'],
         ['feedback.html', 'Feedback', 'feedback'],
         ['contact.html', 'Contact Me', 'contact']
@@ -674,11 +675,13 @@
         projects: { title: 'All projects', field: 'projects' },
         feedback: { title: 'Feedback', field: 'feedbackIntro', form: 'feedback' },
         contact: { title: 'Contact Me', field: 'contactIntro', form: 'contact' },
-        updates: { title: 'Updates', custom: true }
+        updates: { title: 'Updates', custom: true },
+        downloads: { title: 'Downloads', custom: true }
     };
     function renderPage() {
         const cfg = PAGES[PAGE];
         if (PAGE === 'updates') return renderUpdates();
+        if (PAGE === 'downloads') return renderDownloads();
         document.title = `${cfg.title} - ${state.content.siteName}`;
         $('#main').innerHTML = `<section class="custom-header">
             <h1 class="post-heading">${cfg.title}</h1>
@@ -916,6 +919,69 @@
         requestAnimationFrame(spin);
     }
 
+
+    /* ---------- downloads page: every app links to its newest GitHub release ---------- */
+    const DL_APPS = [
+        { id: 'makespec', name: 'MakeSpec', repo: 'Ed13S/MakeSpec', note: 'Turn a project idea into a parts list, build steps and a 3D layout.' },
+        { id: 'wireframe', name: 'WireFrame', repo: 'Ed13S/WireFrame', note: 'Design circuits as schematics, breadboards and PCBs, and simulate them.' },
+        { id: 'onyx', name: 'ONYX', repo: 'Ed13S/ONYX', note: 'A study vault with notes, equations, mind maps, flashcards and an AI tutor.' },
+        { id: 'cas-os', name: 'CAS-OS', repo: 'Ed13S/cas-os', note: 'A calculator for algebra and calculus with graphs.' }
+    ];
+    // turn a release asset into a friendly label (null = not something to download, e.g. update metadata)
+    function assetLabel(name) {
+        if (/\.(blockmap|ya?ml|sha\d*|txt|json|sig)$/i.test(name)) return null;
+        if (/\.zip$/i.test(name)) return null;
+        if (/\.dmg$/i.test(name)) {
+            if (/universal/i.test(name)) return ['Mac (Apple Silicon + Intel)', 'mac'];
+            if (/intel|x64/i.test(name)) return ['Mac (Intel)', 'mac'];
+            return ['Mac (Apple Silicon)', 'mac'];
+        }
+        if (/\.(exe|msi)$/i.test(name)) return ['Windows', 'win'];
+        if (/\.AppImage$/i.test(name)) return ['Linux (AppImage)', 'linux'];
+        if (/\.deb$/i.test(name)) return ['Linux (.deb)', 'linux'];
+        return null;
+    }
+    const fmtMB = b => b >= 1e8 ? (b / 1e9).toFixed(2) + ' GB' : Math.round(b / 1e6) + ' MB';
+    async function latestRelease(repo) {
+        const key = 'ed_rel_' + repo;
+        try { const c = JSON.parse(sessionStorage.getItem(key) || 'null'); if (c && Date.now() - c.t < 6e5) return c.d; } catch { /* ignore */ }
+        const r = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, { headers: { Accept: 'application/vnd.github+json' } });
+        if (!r.ok) throw new Error('GitHub ' + r.status);
+        const j = await r.json();
+        const seen = new Set(), files = [];
+        (j.assets || []).forEach(a => {
+            const l = assetLabel(a.name);
+            if (!l || seen.has(l[0])) return;
+            seen.add(l[0]); files.push({ label: l[0], os: l[1], url: a.browser_download_url, size: a.size });
+        });
+        const d = { tag: j.tag_name, name: j.name || j.tag_name, date: j.published_at, page: j.html_url, files };
+        try { sessionStorage.setItem(key, JSON.stringify({ t: Date.now(), d })); } catch { /* ignore */ }
+        return d;
+    }
+    function renderDownloads() {
+        document.title = `Downloads - ${state.content.siteName}`;
+        $('#main').innerHTML = `<section class="custom-header">
+            <h1 class="post-heading">Downloads</h1>
+            <div class="post-body"><p>Desktop apps, always the newest version. Each button goes straight to the latest release on GitHub.</p></div>
+            ${DL_APPS.map(a => `<div class="dl-app" id="${a.id}"><h2>${esc(a.name)} <small class="dl-ver" data-ver="${a.id}"></small></h2><p>${esc(a.note)}</p>
+                <div class="dl-buttons" data-dl="${a.id}"><a class="btn-link" href="https://github.com/${a.repo}/releases/latest" target="_blank" rel="noopener noreferrer">Get the latest release on GitHub</a></div></div>`).join('')}
+            <p class="hint">Mac: if it says the app can't be opened, right-click it and choose Open the first time. Not sure which Mac you have? Apple menu → About This Mac: "Apple M…" means Apple Silicon, "Intel" means Intel.</p>
+        </section>`;
+        if (location.hash) { const t = document.getElementById(decodeURIComponent(location.hash.slice(1))); if (t) t.scrollIntoView(); }
+        DL_APPS.forEach(async a => {
+            const box = $(`[data-dl="${a.id}"]`);
+            try {
+                const rel = await latestRelease(a.repo);
+                if (!rel.files.length) return;
+                const mine = /Win/i.test(navigator.platform) ? 'win' : /Mac|iPhone|iPad/i.test(navigator.platform) ? 'mac' : /Linux/i.test(navigator.platform) ? 'linux' : '';
+                const files = [...rel.files].sort((x, y) => (y.os === mine) - (x.os === mine));
+                box.innerHTML = files.map(f => `<a class="btn-link${f.os === mine ? ' primary-dl' : ''}" href="${esc(f.url)}">⬇ ${esc(f.label)} <small>${fmtMB(f.size)}</small></a>`).join('') +
+                    `<a class="btn-link ghost" href="${esc(rel.page)}" target="_blank" rel="noopener noreferrer">Release notes</a>`;
+                $(`[data-ver="${a.id}"]`).textContent = `${rel.tag} · ${fmtDate(rel.date)}`;
+            } catch { /* keep the plain GitHub link */ }
+        });
+    }
+
     /* ---------- updates page: several timed events with live countdowns ---------- */
     const dhms = ms => {
         let t = Math.max(0, Math.floor(ms / 1000));
@@ -1067,7 +1133,7 @@
     /* ---------- Word-style editor: "Simple editor" tab + "Code" tab ---------- */
     const pageLinks = () => [
         ['index.html', 'Home'], ['about.html', 'About me'], ['projects.html', 'All projects'],
-        ['feedback.html', 'Feedback'], ['contact.html', 'Contact Me'], ['updates.html', 'Updates'],
+        ['feedback.html', 'Feedback'], ['contact.html', 'Contact Me'], ['updates.html', 'Updates'], ['downloads.html', 'Downloads'],
         ...state.posts.map(p => ['post.html?p=' + encodeURIComponent(p.slug), 'Post: ' + p.title])
     ];
 
@@ -1238,6 +1304,7 @@
                     <button type="button" class="small" data-act="link" title="Add or edit a link (Ctrl+K)">🔗 Link</button>
                     <button type="button" class="small" data-act="unlink" title="Remove the link">Unlink</button>
                     <button type="button" class="small" data-act="image" title="Add a picture from a web address">🖼 Picture</button>
+                    <button type="button" class="small" data-act="button" title="Add a big clickable button">🔘 Button</button>
                     <button type="button" class="small" data-act="video" title="Embed a YouTube video">▶ Video</button>
                     <button type="button" class="small" data-act="ai" title="Let AI write or rewrite text">✨ AI write</button>
                 </span>
@@ -1445,6 +1512,34 @@
             $('.im-url', panel).focus();
         }
 
+        /* ---- button dialog ---- */
+        function openButtonPanel() {
+            saveRange(); restoreRange(); saveRange();
+            const sel = saved ? saved.toString().trim() : '';
+            panel.hidden = false;
+            panel.innerHTML = `<strong>Add a button</strong>
+                <label>Text on the button<input class="bt-text" value="${esc(sel)}" placeholder="e.g. Download for Mac"></label>
+                <label>Web address<input class="bt-url" placeholder="https://example.com" inputmode="url" autocomplete="off"></label>
+                <label>…or a page on this site<select class="bt-page"><option value="">Choose a page…</option>${pageLinks().map(([u, n]) => `<option value="${esc(u)}">${esc(n)}</option>`).join('')}</select></label>
+                <label class="check"><input type="checkbox" class="bt-new" checked> Open in a new tab</label>
+                <div class="actions"><button type="button" class="primary" data-bt="apply">Add button</button><button type="button" data-bt="cancel">Cancel</button></div>
+                <p class="form-status" role="alert"></p>`;
+            $('.bt-page', panel).onchange = e => { if (e.target.value) { $('.bt-url', panel).value = e.target.value; $('.bt-new', panel).checked = false; } };
+            $('[data-bt="cancel"]', panel).onclick = closePanel;
+            const apply = () => {
+                const st = $('.form-status', panel), url = normalizeUrl($('.bt-url', panel).value), label = $('.bt-text', panel).value.trim();
+                if (!label) { st.textContent = 'Type the words that should appear on the button.'; return; }
+                if (!url || /^(mailto:|tel:)/i.test(url)) { st.textContent = 'Type or paste a web address (like https://example.com), or pick a page from the list.'; return; }
+                const a = document.createElement('a');
+                a.className = 'btn-link'; a.setAttribute('href', url); a.textContent = label;
+                if ($('.bt-new', panel).checked) { a.setAttribute('target', '_blank'); a.setAttribute('rel', 'noopener noreferrer'); }
+                closePanel(); insertHTMLAtCaret(a.outerHTML + '&nbsp;');
+            };
+            $('[data-bt="apply"]', panel).onclick = apply;
+            panel.onkeydown = e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); apply(); } else if (e.key === 'Escape') { e.stopPropagation(); closePanel(); } };
+            $('.bt-text', panel).focus();
+        }
+
         /* ---- YouTube dialog ---- */
         const videoHTML = id => `<div class="video-embed" data-yt="${id}"></div><p><br></p>`;
         function openVideoPanel() {
@@ -1613,6 +1708,7 @@
         $('[data-act="unlink"]', el).onclick = unlink;
         $('[data-act="image"]', el).onclick = openImagePanel;
         $('[data-act="video"]', el).onclick = openVideoPanel;
+        $('[data-act="button"]', el).onclick = openButtonPanel;
         $('[data-act="ai"]', el).onclick = openAIPanel;
         $('[data-act="clear"]', el).onclick = () => { run('removeFormat'); setBlock('p'); };
         $('.rte-style', el).onchange = e => setBlock(e.target.value);

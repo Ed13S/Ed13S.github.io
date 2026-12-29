@@ -313,3 +313,13 @@ button.chip { font: inherit; font-size: 0.72rem; cursor: pointer; box-shadow: no
 a.pg:hover { background: var(--text-color); color: var(--bg-color); }
 .pg.cur { background: var(--text-color); color: var(--bg-color); }
 .pg-gap { padding: 4px 2px; }
+
+/* ---- buttons in posts + downloads page ---- */
+a.btn-link { display: inline-block; margin: 4px 6px 4px 0; padding: 8px 18px; border: 1px solid var(--border-color); border-radius: 999px; text-decoration: none; color: inherit; font-weight: 500; background: transparent; }
+a.btn-link:hover, a.btn-link:focus-visible { background: var(--text-color); color: var(--bg-color); }
+a.btn-link.primary-dl { background: var(--text-color); color: var(--bg-color); }
+a.btn-link.ghost { opacity: .75; }
+a.btn-link small { opacity: .7; margin-left: 4px; }
+.dl-app { border: 1px solid var(--border-color); border-radius: 10px; padding: 8px 16px 12px; margin: 14px 0; }
+.dl-app h2 { margin: 6px 0; }
+.dl-ver { font-weight: 400; opacity: .7; font-size: .6em; margin-left: 8px; }
