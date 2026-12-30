@@ -151,7 +151,8 @@
     const render = html => sanitize(tokens(html))
         .replace(/<div[^>]*data-yt="([\w-]{11})"[^>]*>\s*<\/div>/g, (_, id) => ytPlayer(id))
         .replace(/\[feedback-form\]/g, formHTML('feedback'))
-        .replace(/\[contact-form\]/g, formHTML('contact'));
+        .replace(/\[contact-form\]/g, formHTML('contact'))
+        .replace(/\[downloads\]/g, () => `<div class="dl-embed">${DL_APPS.map(dlCardHTML).join('')}</div>`);
 
     function formHTML(kind) {
         const fb = kind === 'feedback';
@@ -533,6 +534,7 @@
             $('#del-post').onclick = () => deletePost(p.slug, p.title).then(ok => { if (ok) location.href = 'index.html'; });
         }
         showPostViews(p.slug);
+        if ($('.dl-embed')) hydrateDownloads($('.dl-embed'));
         if (state.content.commentsEnabled && !p.draft) renderComments(p);
         if (isAdmin()) enableHighlightLinks(p.slug);   // admin-only tool
     }
@@ -962,29 +964,67 @@
         try { sessionStorage.setItem(key, JSON.stringify({ t: Date.now(), d })); } catch { /* ignore */ }
         return d;
     }
+    // works out which download suits this computer
+    async function detectPlatform() {
+        const ua = navigator.userAgent || '';
+        const pl = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '';
+        if (/Android|iPhone|iPod/i.test(ua)) return { os: 'mobile', name: 'a phone' };
+        if (/Win/i.test(pl) || /Windows/.test(ua)) return { os: 'win', label: 'Windows', name: 'Windows' };
+        if (/Mac/i.test(pl) || /Macintosh/.test(ua)) {
+            const si = { os: 'mac', label: 'Mac (Apple Silicon)', name: 'a Mac with Apple Silicon' }, intel = { os: 'mac', label: 'Mac (Intel)', name: 'an Intel Mac' };
+            try {
+                const h = navigator.userAgentData && await navigator.userAgentData.getHighEntropyValues(['architecture']);
+                if (h && /arm/i.test(h.architecture)) return si;
+                if (h && /x86/i.test(h.architecture)) return intel;
+            } catch { /* not supported */ }
+            try {
+                const gl = document.createElement('canvas').getContext('webgl');
+                const ext = gl && gl.getExtension('WEBGL_debug_renderer_info');
+                const r = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : '';
+                if (/Intel|AMD|Radeon|NVIDIA/i.test(r)) return intel;
+                if (/Apple/i.test(r)) return si;
+            } catch { /* no webgl */ }
+            return { ...si, guess: true };
+        }
+        if (/Linux|X11|CrOS/i.test(pl + ua)) return { os: 'linux', name: 'Linux' };
+        return { os: '', name: '' };
+    }
+    const dlCardHTML = a => `<div class="dl-app" id="${a.id}"><h2>${esc(a.name)} <small class="dl-ver" data-ver="${a.id}"></small></h2><p>${esc(a.note)}</p>
+        <div class="dl-buttons" data-dl="${a.id}"><a class="btn-link" href="https://github.com/${a.repo}/releases/latest" target="_blank" rel="noopener noreferrer">Get the latest release on GitHub</a></div></div>`;
+    // fills every download card inside root: one button for this computer + an "Other versions" list
+    async function hydrateDownloads(root) {
+        const plat = await detectPlatform();
+        const ORDER = ['Mac (Apple Silicon)', 'Mac (Intel)', 'Windows', 'Linux (AppImage)', 'Linux (.deb)'];
+        DL_APPS.forEach(async a => {
+            const box = root.querySelector(`[data-dl="${a.id}"]`);
+            if (!box) return;
+            try {
+                const rel = await latestRelease(a.repo);
+                if (!rel.files.length) return;
+                const files = [...rel.files].sort((x, y) => ORDER.indexOf(x.label) - ORDER.indexOf(y.label));
+                const btn = (f, cls) => `<a class="btn-link${cls ? ' ' + cls : ''}" href="${esc(f.url)}">⬇ ${cls ? 'Download for ' : ''}${esc(f.label)} <small>${fmtMB(f.size)}</small></a>`;
+                const mine = files.find(f => f.label === plat.label) || (plat.os === 'linux' ? files.find(f => f.os === 'linux') : null);
+                const others = files.filter(f => f !== mine);
+                let top;
+                if (mine) top = btn(mine, 'primary-dl') + (plat.guess ? '<p class="hint">We think you\'re on a Mac with Apple Silicon. On an Intel Mac? Choose it under Other versions.</p>' : `<p class="hint">Detected: ${esc(plat.name)}.</p>`);
+                else if (plat.os === 'mobile') top = '<p class="hint">These are desktop apps. Open this page on a computer, or pick a version below.</p>';
+                else top = `<p class="hint">${plat.name ? `There isn't a build for ${esc(plat.name)} yet.` : 'Pick the version for your computer.'}</p>`;
+                box.innerHTML = top + (others.length ? `<details class="dl-other"${mine ? '' : ' open'}><summary>Other versions</summary>${others.map(f => btn(f)).join('')}</details>` : '') +
+                    `<p><a class="small-link" href="${esc(rel.page)}" target="_blank" rel="noopener noreferrer">Release notes on GitHub ↗</a></p>`;
+                const v = root.querySelector(`[data-ver="${a.id}"]`); if (v) v.textContent = `${rel.tag} · ${fmtDate(rel.date)}`;
+            } catch { /* keep the plain GitHub link */ }
+        });
+    }
     function renderDownloads() {
         document.title = `Downloads - ${state.content.siteName}`;
         $('#main').innerHTML = `<section class="custom-header">
             <h1 class="post-heading">Downloads</h1>
-            <div class="post-body"><p>Desktop apps, always the newest version. Each button goes straight to the latest release on GitHub.</p></div>
-            ${DL_APPS.map(a => `<div class="dl-app" id="${a.id}"><h2>${esc(a.name)} <small class="dl-ver" data-ver="${a.id}"></small></h2><p>${esc(a.note)}</p>
-                <div class="dl-buttons" data-dl="${a.id}"><a class="btn-link" href="https://github.com/${a.repo}/releases/latest" target="_blank" rel="noopener noreferrer">Get the latest release on GitHub</a></div></div>`).join('')}
+            <div class="post-body"><p>Desktop apps, always the newest version. We pick the download for your computer, and every other version is under "Other versions".</p></div>
+            ${DL_APPS.map(dlCardHTML).join('')}
             <p class="hint">Mac: if it says the app can't be opened, right-click it and choose Open the first time. Not sure which Mac you have? Apple menu → About This Mac: "Apple M…" means Apple Silicon, "Intel" means Intel.</p>
         </section>`;
         if (location.hash) { const t = document.getElementById(decodeURIComponent(location.hash.slice(1))); if (t) t.scrollIntoView(); }
-        DL_APPS.forEach(async a => {
-            const box = $(`[data-dl="${a.id}"]`);
-            try {
-                const rel = await latestRelease(a.repo);
-                if (!rel.files.length) return;
-                const mine = /Win/i.test(navigator.platform) ? 'win' : /Mac|iPhone|iPad/i.test(navigator.platform) ? 'mac' : /Linux/i.test(navigator.platform) ? 'linux' : '';
-                const ORDER = ['Mac (Apple Silicon)', 'Mac (Intel)', 'Windows', 'Linux (AppImage)', 'Linux (.deb)'];
-                const files = [...rel.files].sort((x, y) => ORDER.indexOf(x.label) - ORDER.indexOf(y.label));   // same order for every app
-                box.innerHTML = files.map(f => `<a class="btn-link${f.os === mine ? ' primary-dl' : ''}" href="${esc(f.url)}">⬇ ${esc(f.label)} <small>${fmtMB(f.size)}</small></a>`).join('') +
-                    `<a class="btn-link ghost" href="${esc(rel.page)}" target="_blank" rel="noopener noreferrer">Release notes</a>`;
-                $(`[data-ver="${a.id}"]`).textContent = `${rel.tag} · ${fmtDate(rel.date)}`;
-            } catch { /* keep the plain GitHub link */ }
-        });
+        hydrateDownloads($('#main'));
     }
 
     /* ---------- updates page: several timed events with live countdowns ---------- */
