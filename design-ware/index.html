@@ -15,7 +15,8 @@
 <main>
 <div class="hero"><h1>From idea to finished build.</h1><p>Six free tools for planning, wiring, sourcing and printing your electronics projects.</p>
 <div class="btns"><a class="btn main" href="https://ed13s.github.io/MakeSpec/">Try now →</a><a class="btn" href="#apps">Browse the apps</a></div></div>
-<section><img class="shot" src="shots/wireframe.webp" alt="WireFrame running a circuit on a breadboard" width="1280" height="800"></section>
+<section><div class="demo" data-src="https://ed13s.github.io/WireFrame/"><img class="shot" src="shots/wireframe.webp" alt="WireFrame circuit editor" width="1280" height="800"><button type="button">▶ Try it here</button></div>
+<p class="hint">A live preview of the real app. <a href="https://ed13s.github.io/WireFrame/">Open it full screen</a></p></section>
 <section id="apps"><h2>The apps</h2><div class="filters"><button data-f="all" aria-pressed="true">All</button><button data-f="plan" aria-pressed="false">Plan and buy</button><button data-f="circuits" aria-pressed="false">Circuits</button><button data-f="parts" aria-pressed="false">Custom parts</button><button data-f="print" aria-pressed="false">3D printing</button></div><div class="grid">
 <article class="card app" data-g="plan"><a href="makespec/"><img class="thumb" src="shots/makespec.webp" alt="MakeSpec screenshot" loading="lazy" width="1280" height="800"><div class="body"><div class="name"><img src="icons/makespec.png" alt=""><h3>MakeSpec</h3></div><p>Describe a project. Get a build plan.</p></div></a><div class="links"><a href="makespec/">Learn more</a><a href="https://ed13s.github.io/MakeSpec/">Try now →</a></div></article>
 <article class="card app" data-g="circuits"><a href="wireframe/"><img class="thumb" src="shots/wireframe.webp" alt="WireFrame screenshot" loading="lazy" width="1280" height="800"><div class="body"><div class="name"><img src="icons/wireframe.png" alt=""><h3>WireFrame</h3></div><p>Draw a circuit, build it, press Play.</p></div></a><div class="links"><a href="wireframe/">Learn more</a><a href="https://ed13s.github.io/WireFrame/">Try now →</a></div></article>
@@ -36,5 +37,6 @@ document.querySelector('.filters').addEventListener('click', e => {
 </script>
 </main>
 <footer>All rights reserved. Use these apps only through their official GitHub Pages sites or apps. <a href="https://ed13s.github.io/">Made by Ed13S</a></footer>
+<script src="demo.js"></script>
 </body>
 </html>
