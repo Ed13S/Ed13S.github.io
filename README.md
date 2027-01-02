@@ -5,6 +5,7 @@ My main website, with my projects, posts and a contact form.
 **Visit it:** <https://ed13s.github.io/>
 
 ## Pages
+- [Design Ware](https://ed13s.github.io/design-ware/): all the design apps, with downloads and guides
 - [All projects](https://ed13s.github.io/projects.html)
 - [About](https://ed13s.github.io/about.html)
 - [Contact](https://ed13s.github.io/contact.html)
